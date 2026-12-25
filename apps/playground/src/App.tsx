@@ -236,12 +236,19 @@ export function App() {
   return (
     <div className="playground" ref={shell}>
       <header className="pg-header">
-        <div className="pg-brand" aria-label="ThatsWrite">
+        <a
+          className="pg-brand"
+          href="https://github.com/ryuujo1573/ThatsWrite"
+          aria-label="ThatsWrite 的 GitHub 仓库"
+          title="在 GitHub 上查看源码"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           <span className="brand-icon">
             <Feather size={20} aria-hidden="true" />
           </span>
           <span>ThatsWrite</span>
-        </div>
+        </a>
         <div className="pg-samples">
           <FileText size={16} aria-hidden="true" />
           <select

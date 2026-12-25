@@ -1,13 +1,28 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: "thatswrite-license",
+      generateBundle() {
+        this.emitFile({
+          type: "asset",
+          fileName: "LICENSE.txt",
+          source: readFileSync(new URL("../../LICENSE", import.meta.url), "utf8"),
+        });
+      },
+    },
+  ],
   // The workbench changes more often than its editor and UI libraries.
   // Split only startup modules so optional languages and KaTeX stay lazy.
   build: {
+    license: { fileName: "THIRD-PARTY-NOTICES.md" },
     rolldownOptions: {
       output: {
         codeSplitting: {

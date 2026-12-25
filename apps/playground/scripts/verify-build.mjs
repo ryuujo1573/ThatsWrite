@@ -25,7 +25,7 @@ const html = readFileSync(new URL("index.html", dist), "utf8");
 const files = Array.from(html.matchAll(/(?:src|href)="\/(assets\/[^"]+)"/g), (match) => match[1]);
 assert.ok(files.some((name) => name.endsWith(".js")));
 assert.ok(files.some((name) => name.endsWith(".css")));
-for (const file of [...files, "_headers"]) {
+for (const file of [...files, "_headers", "LICENSE.txt", "THIRD-PARTY-NOTICES.md"]) {
   assert.ok(readFileSync(new URL(file, dist)).length, file);
 }
 console.log("Verified published ESM, SSR, styles, and playground entry points.");
