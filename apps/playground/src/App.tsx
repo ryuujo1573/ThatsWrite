@@ -12,6 +12,8 @@ import {
   Layers,
   Lock,
   Moon,
+  MoreHorizontal,
+  X,
   PenLine,
   Puzzle,
   RotateCcw,
@@ -19,6 +21,8 @@ import {
   Unlock,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Dialog, Modal, ModalOverlay } from "react-aria-components";
+import { useMedia, useWritingViewport } from "./viewport.js";
 import { DUAL_SECONDARY_DOC, SAMPLE_DOCS } from "./sample-docs.js";
 import { initialPlugins, PluginLibrary } from "./plugin-library.js";
 
@@ -50,20 +54,6 @@ function readInitialTheme(): ThemeMode {
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-function useWideViewport() {
-  const [wide, setWide] = useState(
-    () => window.matchMedia?.("(min-width: 1120px)").matches ?? false,
-  );
-  useEffect(() => {
-    const media = window.matchMedia?.("(min-width: 1120px)");
-    if (!media) return;
-    const update = () => setWide(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-  return wide;
-}
-
 export function App() {
   const [activeDoc, setActiveDoc] = useState(
     () =>
@@ -80,9 +70,15 @@ export function App() {
   const [readOnly, setReadOnly] = useState(false);
   const [plugins, setPlugins] = useState(initialPlugins);
   const [panel, setPanel] = useState<boolean | null>(null);
-  const wide = useWideViewport();
-  const panelOpen = panel ?? (wide && layout === "edit");
+  const shell = useWritingViewport();
+  const sheets = useMedia("(max-width: 1119px), (max-height: 559px)");
+  const compact = useMedia("(max-width: 740px), (max-height: 500px)");
+  const wide = useMedia("(min-width: 1120px)");
+  const [sheet, setSheet] = useState<"plugins" | "raw" | "options" | null>(null);
+  const [secondary, setSecondary] = useState(false);
+  const panelOpen = sheets ? sheet === "plugins" : (panel ?? (wide && layout === "edit"));
   const panelButton = useRef<HTMLButtonElement>(null);
+  const sheetTrigger = useRef<HTMLElement | null>(null);
   const [currentMode] = useModeStorage({ storageKey: SHARED_MODE_STORAGE_KEY });
   const [showRaw, setShowRaw] = useState(false);
   const [copied, setCopied] = useState<"ready" | "success" | "failed">("ready");
@@ -124,10 +120,123 @@ export function App() {
     setDrafts((prev) => ({ ...prev, [activeDoc.id]: value }));
   }
 
+  useEffect(() => {
+    setSheet(null);
+    if (sheets) setShowRaw(false);
+  }, [sheets, compact]);
+
+  function chooseLayout(next: ViewLayout) {
+    setLayout(next);
+    setSecondary(next !== "edit");
+  }
+
+  function openSheet(name: NonNullable<typeof sheet>, trigger: HTMLElement) {
+    // Opening source from inside Options should still return to the outer button.
+    if (!sheet) sheetTrigger.current = trigger;
+    setSheet(name);
+  }
+
+  function closeLibrary() {
+    if (sheets) setSheet(null);
+    else {
+      setPanel(false);
+      panelButton.current?.focus();
+    }
+  }
+
+  const library = (
+    <PluginLibrary
+      enabled={plugins}
+      onChange={(next) => {
+        setPlugins(next);
+        // Once the user is configuring the dock, keep it in view across layouts.
+        if (!sheets) setPanel(true);
+      }}
+      onClose={closeLibrary}
+    />
+  );
+  const lockButton = (
+    <button
+      type="button"
+      className="pg-button"
+      aria-label="切换只读模式"
+      aria-pressed={readOnly}
+      title={readOnly ? "允许编辑" : "设为只读"}
+      onClick={() => setReadOnly((prev) => !prev)}
+    >
+      {readOnly ? <Lock size={16} aria-hidden="true" /> : <Unlock size={16} aria-hidden="true" />}
+      <span className="pg-action-label">{readOnly ? "允许编辑" : "只读"}</span>
+    </button>
+  );
+  const themeButton = (
+    <button
+      type="button"
+      className={compact ? "pg-button" : "pg-button icon-only"}
+      onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+      aria-label={theme === "light" ? "切换到暗色主题" : "切换到亮色主题"}
+    >
+      {theme === "light" ? (
+        <Moon size={16} aria-hidden="true" />
+      ) : (
+        <Sun size={16} aria-hidden="true" />
+      )}
+      {compact && (theme === "light" ? "深色主题" : "浅色主题")}
+    </button>
+  );
+  const copyButton = (
+    <button type="button" className="pg-button" onClick={copyMarkdown}>
+      {copied === "success" ? (
+        <Check size={14} aria-hidden="true" />
+      ) : (
+        <Copy size={14} aria-hidden="true" />
+      )}
+      <span aria-live="polite">
+        {copied === "success" ? "已复制" : copied === "failed" ? "复制失败" : "复制源码"}
+      </span>
+    </button>
+  );
+  const resetButton = !readOnly && activeDoc.id !== "blank" && markdown !== activeDoc.content && (
+    <button
+      type="button"
+      className="pg-button"
+      onClick={() => {
+        setMarkdown(activeDoc.content);
+        setSheet(null);
+      }}
+    >
+      <RotateCcw size={14} aria-hidden="true" />
+      重置示例
+    </button>
+  );
+  const sourceButton = (
+    <button
+      type="button"
+      className="pg-button"
+      onClick={(event) => (sheets ? openSheet("raw", event.currentTarget) : setShowRaw(!showRaw))}
+      aria-expanded={sheets ? sheet === "raw" : showRaw}
+      aria-label="查看原始 Markdown（SSOT）"
+    >
+      <Code2 size={16} aria-hidden="true" /> 原始 Markdown
+      {!sheets &&
+        (showRaw ? (
+          <ChevronDown size={14} aria-hidden="true" />
+        ) : (
+          <ChevronUp size={14} aria-hidden="true" />
+        ))}
+    </button>
+  );
+  const raw = (
+    <section className="pg-raw" tabIndex={0} aria-label="原始 Markdown">
+      <pre className="playground-ssot-pre">{markdown}</pre>
+    </section>
+  );
+  const sheetName =
+    sheet === "plugins" ? "插件库" : sheet === "raw" ? "原始 Markdown" : "工作台选项";
+  const activeLayout = layouts.find((entry) => entry.id === layout)!;
   return (
-    <div className="playground">
+    <div className="playground" ref={shell}>
       <header className="pg-header">
-        <div className="pg-brand">
+        <div className="pg-brand" aria-label="ThatsWrite">
           <span className="brand-icon">
             <Feather size={20} aria-hidden="true" />
           </span>
@@ -141,7 +250,10 @@ export function App() {
             value={activeDoc.id}
             onChange={(event) => {
               const next = SAMPLE_DOCS.find((doc) => doc.id === event.target.value);
-              if (next) setActiveDoc(next);
+              if (next) {
+                setActiveDoc(next);
+                setSecondary(false);
+              }
             }}
           >
             {SAMPLE_DOCS.map((doc) => (
@@ -152,134 +264,154 @@ export function App() {
           </select>
           <ChevronDown size={14} aria-hidden="true" />
         </div>
-        <div className="pg-layout" role="group" aria-label="视图模式">
-          {layouts.map(({ id, name, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              className="pg-button"
-              aria-label={name}
-              title={name}
-              aria-pressed={layout === id}
-              onClick={() => setLayout(id)}
+
+        {compact ? (
+          <label className="pg-layout-picker">
+            <activeLayout.icon size={16} aria-hidden="true" />
+            <span>{layout === "edit" ? "编辑" : layout === "split" ? "对照" : "双栏"}</span>
+            <ChevronDown size={14} aria-hidden="true" />
+            <select
+              aria-label="视图模式"
+              value={layout}
+              onChange={(event) => chooseLayout(event.target.value as ViewLayout)}
             >
-              <Icon size={16} aria-hidden="true" />
-              <span>{name}</span>
-            </button>
-          ))}
-        </div>
+              {layouts.map(({ id, name }) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <div className="pg-layout" role="group" aria-label="视图模式">
+            {layouts.map(({ id, name, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                className="pg-button"
+                aria-label={name}
+                title={name}
+                aria-pressed={layout === id}
+                onClick={() => chooseLayout(id)}
+              >
+                <Icon size={16} aria-hidden="true" />
+                <span>{name}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="pg-actions">
-          <button
-            type="button"
-            className="pg-button"
-            aria-label="切换只读模式"
-            aria-pressed={readOnly}
-            title={readOnly ? "允许编辑" : "设为只读"}
-            onClick={() => setReadOnly((prev) => !prev)}
-          >
-            {readOnly ? (
-              <Lock size={16} aria-hidden="true" />
-            ) : (
-              <Unlock size={16} aria-hidden="true" />
-            )}
-            <span className="pg-action-label">只读</span>
-          </button>
+          {!compact && lockButton}
           <button
             ref={panelButton}
             type="button"
             className="pg-button pg-plugins"
+            aria-label={`插件库，已启用 ${plugins.length} 个插件`}
             aria-expanded={panelOpen}
             aria-controls={panelOpen ? "plugin-library" : undefined}
-            onClick={() => setPanel(!panelOpen)}
+            onClick={(event) =>
+              sheets ? openSheet("plugins", event.currentTarget) : setPanel(!panelOpen)
+            }
           >
             <Puzzle size={16} aria-hidden="true" />
-            插件<span className="plugin-count">{plugins.length}</span>
+            <span className="plugin-label">插件</span>
+            <span className="plugin-count">{plugins.length}</span>
           </button>
-          <button
-            type="button"
-            className="pg-button icon-only"
-            onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-            aria-label={theme === "light" ? "切换到暗色主题" : "切换到亮色主题"}
-          >
-            {theme === "light" ? (
-              <Moon size={16} aria-hidden="true" />
-            ) : (
-              <Sun size={16} aria-hidden="true" />
-            )}
-          </button>
+          {compact ? (
+            <button
+              type="button"
+              className="pg-button icon-only"
+              aria-label="工作台选项"
+              aria-expanded={sheet === "options"}
+              onClick={(event) => openSheet("options", event.currentTarget)}
+            >
+              {readOnly ? (
+                <Lock size={18} aria-hidden="true" />
+              ) : (
+                <MoreHorizontal size={20} aria-hidden="true" />
+              )}
+            </button>
+          ) : (
+            themeButton
+          )}
         </div>
       </header>
-
       <main className="pg-main" data-layout={layout} data-library={panelOpen}>
-        {panelOpen && (
-          <PluginLibrary
-            enabled={plugins}
-            onChange={setPlugins}
-            onClose={() => {
-              setPanel(false);
-              panelButton.current?.focus();
-            }}
-          />
-        )}
+        {!sheets && panelOpen && library}
         <div className="pg-workspace">
-          <section className="pg-primary">
-            <div className="pg-caption">
-              <span>
-                {layout === "edit"
-                  ? activeDoc.subtitle
-                  : layout === "split"
-                    ? "编辑器"
-                    : "主编辑器"}
-              </span>
-              {!readOnly && activeDoc.id !== "blank" && markdown !== activeDoc.content && (
-                <button
-                  type="button"
-                  className="pg-button"
-                  onClick={() => setMarkdown(activeDoc.content)}
-                >
-                  <RotateCcw size={14} aria-hidden="true" />
-                  重置示例
-                </button>
-              )}
+          {layout !== "edit" && (
+            <div className="pg-pane-picker" role="group" aria-label="当前窗格">
+              <button
+                type="button"
+                className="pg-button"
+                aria-pressed={!secondary}
+                onClick={() => setSecondary(false)}
+              >
+                {layout === "split" ? "编辑器" : "主编辑器"}
+              </button>
+              <button
+                type="button"
+                className="pg-button"
+                aria-pressed={secondary}
+                onClick={() => setSecondary(true)}
+              >
+                {layout === "split" ? "只读预览" : "侧边速记"}
+              </button>
             </div>
-            <ThatsWriteEditor
-              key={activeDoc.id}
-              value={markdown}
-              onChange={setMarkdown}
-              readOnly={readOnly}
-              plugins={plugins}
-              storageKey={SHARED_MODE_STORAGE_KEY}
-              placeholder="开始写作…"
-              ariaLabel="ThatsWrite 主编辑器"
-            />
-          </section>
-          {layout === "split" && (
-            <section className="pg-secondary">
-              <div className="pg-caption">只读预览</div>
-              <ThatsWriteView value={markdown} plugins={plugins} ariaLabel="只读渲染视图" />
-            </section>
           )}
-          {layout === "dual" && (
-            <section className="pg-secondary">
-              <div className="pg-caption">侧边速记 · 编辑模式联动</div>
+          <div className="pg-panes" data-secondary={secondary}>
+            <section className="pg-primary">
+              <div className="pg-caption">
+                <span>
+                  {layout === "edit"
+                    ? activeDoc.subtitle
+                    : layout === "split"
+                      ? "编辑器"
+                      : "主编辑器"}
+                </span>
+                {!compact && resetButton}
+              </div>
               <ThatsWriteEditor
-                value={secondaryMarkdown}
-                onChange={setSecondaryMarkdown}
+                key={activeDoc.id}
+                value={markdown}
+                onChange={setMarkdown}
                 readOnly={readOnly}
                 plugins={plugins}
                 storageKey={SHARED_MODE_STORAGE_KEY}
-                ariaLabel="双实例联动窄容器编辑器"
+                showModeHint={!compact}
+                placeholder={
+                  activeDoc.id === "blank" ? "临时草稿，刷新或关闭前请复制源码保存。" : "开始写作…"
+                }
+                ariaLabel="ThatsWrite 主编辑器"
               />
             </section>
-          )}
+            {layout === "split" && (
+              <section className="pg-secondary">
+                <div className="pg-caption">只读预览</div>
+                <div className="pg-read-scroll" role="region" aria-label="滚动预览" tabIndex={0}>
+                  <ThatsWriteView value={markdown} plugins={plugins} ariaLabel="只读渲染视图" />
+                </div>
+              </section>
+            )}
+            {layout === "dual" && (
+              <section className="pg-secondary">
+                <div className="pg-caption">侧边速记 · 编辑模式联动</div>
+                <ThatsWriteEditor
+                  value={secondaryMarkdown}
+                  onChange={setSecondaryMarkdown}
+                  readOnly={readOnly}
+                  plugins={plugins}
+                  storageKey={SHARED_MODE_STORAGE_KEY}
+                  showModeHint={!compact}
+                  ariaLabel="双实例联动窄容器编辑器"
+                />
+              </section>
+            )}
+          </div>
         </div>
       </main>
 
-      {showRaw && (
-        <section className="pg-raw" aria-label="原始 Markdown">
-          <pre className="playground-ssot-pre">{markdown}</pre>
-        </section>
-      )}
+      {!sheets && showRaw && raw}
       <footer className="pg-status">
         <div className="pg-facts">
           <span className="pg-mode">{readOnly ? "只读" : MODE_LABELS[currentMode]}</span>
@@ -288,32 +420,55 @@ export function App() {
           </span>
           <span>{lineCount} 行</span>
         </div>
-        <button type="button" className="pg-button" onClick={copyMarkdown}>
-          {copied === "success" ? (
-            <Check size={14} aria-hidden="true" />
-          ) : (
-            <Copy size={14} aria-hidden="true" />
-          )}
-          <span aria-live="polite">
-            {copied === "success" ? "已复制" : copied === "failed" ? "复制失败" : "复制源码"}
-          </span>
-        </button>
-        <button
-          type="button"
-          className="pg-button"
-          onClick={() => setShowRaw(!showRaw)}
-          aria-expanded={showRaw}
-          aria-label="查看原始 Markdown（SSOT）"
-        >
-          <Code2 size={16} aria-hidden="true" />
-          原始 Markdown
-          {showRaw ? (
-            <ChevronDown size={14} aria-hidden="true" />
-          ) : (
-            <ChevronUp size={14} aria-hidden="true" />
-          )}
-        </button>
+        {copyButton}
+        {sourceButton}
       </footer>
+      {sheets && sheet && (
+        <ModalOverlay
+          className="pg-overlay"
+          restoreFocus={sheetTrigger}
+          isOpen
+          isDismissable
+          onOpenChange={(open) => {
+            if (!open) setSheet(null);
+          }}
+        >
+          <Modal className="pg-sheet">
+            <Dialog className="pg-sheet-content" aria-label={sheetName}>
+              {sheet === "plugins" ? (
+                library
+              ) : (
+                <>
+                  <div className="library-heading">
+                    <h2>{sheetName}</h2>
+                    {sheet === "raw" && copyButton}
+                    <button
+                      className="pg-button icon-only"
+                      type="button"
+                      aria-label="关闭"
+                      onClick={() => setSheet(null)}
+                    >
+                      <X size={18} aria-hidden="true" />
+                    </button>
+                  </div>
+                  {sheet === "raw" ? (
+                    raw
+                  ) : (
+                    <div className="pg-options">
+                      <p>草稿只留在当前页面，刷新或关闭前请复制源码。</p>
+                      {lockButton}
+                      {themeButton}
+                      {copyButton}
+                      {sourceButton}
+                      {resetButton}
+                    </div>
+                  )}
+                </>
+              )}
+            </Dialog>
+          </Modal>
+        </ModalOverlay>
+      )}
     </div>
   );
 }

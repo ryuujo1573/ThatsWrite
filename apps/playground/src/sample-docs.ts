@@ -9,9 +9,19 @@ export interface SampleDoc {
  * Inline SVG banner encoded as a safe data:image/svg+xml;base64 URI so the
  * playground image preview works reliably offline without external requests.
  */
+const banner = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="160" viewBox="0 0 640 160">
+  <defs><linearGradient id="sky" x2="1" y2="1">
+    <stop stop-color="oklch(46% 0.16 259)"/>
+    <stop offset="1" stop-color="oklch(37% 0.15 291)"/>
+  </linearGradient></defs>
+  <rect width="640" height="160" rx="16" fill="url(#sky)"/>
+  <g fill="white" text-anchor="middle" font-family="system-ui, sans-serif">
+    <text x="320" y="72" font-size="32" font-weight="700">ThatsWrite</text>
+    <text x="320" y="116" font-size="22">纯编辑 · 实时预览 · 源代码</text>
+  </g>
+</svg>`;
 const SAMPLE_BANNER_DATA_URI =
-  "data:image/svg+xml;base64," +
-  "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NDAiIGhlaWdodD0iMTYwIiB2aWV3Qm94PSIwIDAgNjQwIDE2MCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJnIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iIzBlYTFlOSIvPjxzdG9wIG9mZnNldD0iNTAlIiBzdG9wLWNvbG9yPSIjNjM2NmYxIi8+PHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjOGI1Y2Y2Ii8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjY0MCIgaGVpZ2h0PSIxNjAiIHJ4PSIxNiIgZmlsbD0idXJsKCNnKSIvPjx0ZXh0IHg9IjMyMCIgeT0iNzQiIHRleHQtYW5jaG9yPSJtaWRkbGUiIGZpbGw9IiNmZmZmZmYiIGZvbnQtZmFtaWx5PSJzeXN0ZW0tdWksIC1hcHBsZS1zeXN0ZW0sIHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iMjgiIGZvbnQtd2VpZ2h0PSI3MDAiPlRoYXRzV3JpdGUgTWFya2Rvd24gU1NPVDwvdGV4dD48dGV4dCB4PSIzMjAiIHk9IjExMCIgdGV4dC1hbmNob3I9Im1pZGRsZSIgZmlsbD0iI2UwZTdmZiIgZm9udC1mYW1pbHk9InN5c3RlbS11aSwgLWFwcGxlLXN5c3RlbSwgc2Fucy1zZXJpZiIgZm9udC1zaXplPSIxNSI+57qv57yW6L6RwrfkuI3ml7bpq5jlsI/Ct+a6kOS7o+eggeS4ieaooeW8j+S4gOS9k+WMlzwvdGV4dD48L3N2Zz4=";
+  "data:image/svg+xml;base64," + btoa(String.fromCharCode(...new TextEncoder().encode(banner)));
 
 export const SAMPLE_DOCS: readonly SampleDoc[] = [
   {
@@ -82,7 +92,7 @@ night-sky/
     subtitle: "覆盖全部排版语法、CJK 标点强调与七色荧光笔",
     content: `# ThatsWrite 三模式体验指南
 
-欢迎体验 **ThatsWrite** —— 一款以 **Markdown 为唯一事实来源（SSOT）** 的三模式编辑器。点击工具栏右上角即可在 **纯编辑**、**实时预览** 与 **源代码** 之间无缝切换，切换过程完整保留文档内容、光标位置与撤销历史。
+欢迎体验 **ThatsWrite** —— 一款以 **Markdown 为唯一事实来源（SSOT）** 的三模式编辑器。在编辑工具栏中可切换 **纯编辑**、**实时预览** 与 **源代码**，切换时保留文档内容、光标位置与撤销历史。
 
 ## 1. 行内排版与 CJK 标点强调
 
@@ -226,14 +236,14 @@ export interface ModeSyncEventDetail {
 3. 把光标移动到下方任务清单的某一行，体验直接勾选或继续回车新增待办：
 
 - [x] 我已经打开了练习文档
-- [ ] 试着把右上角切换到「实时预览」，把光标移进 **加粗文字** 看看发生了什么
+- [ ] 在工具栏切换到「实时预览」，把光标移进 **加粗文字** 看看发生了什么
 - [ ] 再切到「源代码」，看看刚才的排版其实都是干净的 Markdown
 
 ## 给新手的防误触保护
 
 在纯编辑模式下，即使你直接输入普通的 \`*\` 号或 \`=\` 号，也不用担心破坏整段排版；如果你误删了某段内容，随时可以按 \`Cmd/Ctrl + Z\` 撤销。
 
-> 小提示：如果你希望一边编辑一边对照最终只读展示效果，可以点击页面顶部的 **「分屏对比」**。
+> 小提示：如果你希望一边编辑一边对照最终只读展示效果，可以选择顶部的 **「分屏对比」**，小屏上用「编辑器」和「只读预览」切换。
 `,
   },
   {
@@ -248,8 +258,8 @@ export const DUAL_SECONDARY_DOC = `## 侧边栏速记（窄容器演示）
 
 本编辑器刻意放置于较窄的容器中，用于演示：
 
-- **单行工具栏自适应**：窄宽度下右侧三模式按钮自动折叠文字、仅保留图标，不换行、不溢出。
+- **工具栏自适应**：在窄栏里左右滑动排版工具，或用箭头翻页。外接键盘可用方向键选工具，按 Tab 离开。
 - **跨实例模式联动**：在左侧或右侧任意切换 ==纯编辑 / 实时预览 / 源代码=={.cyan}，另一侧会立即同步切换。
 
-> 试着在两侧分别点击右上角模式按钮，观察即时联动效果！
+> 试着在两个窗格里分别点按模式按钮，观察即时联动效果！
 `;

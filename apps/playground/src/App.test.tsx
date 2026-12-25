@@ -18,7 +18,33 @@ beforeAll(() => {
   };
 });
 
+// Test desktop docking and compact sheets at explicit widths instead of
+// relying on the DOM implementation's fixed 1024px CSS viewport.
+let width = 1440;
+let height = 900;
+const nativeMatchMedia = window.matchMedia.bind(window);
 beforeEach(() => {
+  width = 1440;
+  height = 900;
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => {
+    const media = nativeMatchMedia(query);
+    if (!query.includes("px")) return media;
+    Object.defineProperty(media, "matches", {
+      get() {
+        return query.split(",").some((part) => {
+          const limits = [...part.matchAll(/(min|max)-(width|height):\s*(\d+)px/g)];
+          return (
+            limits.length > 0 &&
+            limits.every(([, kind, dimension, pixels]) => {
+              const size = dimension === "width" ? width : height;
+              return kind === "min" ? size >= Number(pixels) : size <= Number(pixels);
+            })
+          );
+        });
+      },
+    });
+    return media;
+  });
   localStorage.clear();
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -26,6 +52,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount());
+  vi.restoreAllMocks();
   if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
   else Reflect.deleteProperty(navigator, "clipboard");
   host.remove();
@@ -69,6 +96,49 @@ const toggleRaw = () => click(".pg-status button[aria-expanded]");
 const main = SAMPLE_DOCS[0]!.content;
 
 describe("Plugin workbench", () => {
+  it("keeps a single editor across small-screen pane switches and modal overlays", () => {
+    width = 390;
+    height = 844;
+    load();
+    const original = content();
+    click(".tw-task-checkbox:not(:checked)");
+    click(".pg-plugins");
+    const dialog = () => document.querySelector<HTMLElement>(".pg-sheet-content")!;
+    expect(dialog().querySelectorAll(".library-item")).toHaveLength(11);
+    expect(host.querySelector(".pg-main .plugin-library")).toBeNull();
+    act(() =>
+      dialog().querySelector<HTMLButtonElement>('button[aria-label="收起插件库"]')!.click(),
+    );
+    expect(dialog()).toBeNull();
+    const select = host.querySelector<HTMLSelectElement>(".pg-layout-picker select")!;
+    act(() => {
+      select.value = "split";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(host.querySelector(".pg-panes")?.getAttribute("data-secondary")).toBe("true");
+    expect(host.querySelectorAll(".tw-view input:checked")).toHaveLength(3);
+    click(".pg-pane-picker button");
+    expect(host.querySelector(".pg-panes")?.getAttribute("data-secondary")).toBe("false");
+    toggleRaw();
+    expect(dialog().querySelector("pre")?.textContent).toBe(main.replace("- [ ]", "- [x]"));
+    act(() => dialog().querySelector<HTMLButtonElement>('button[aria-label="关闭"]')!.click());
+    expect(content()).toBe(original);
+  });
+
+  it("keeps source and read-only actions reachable from the landscape menu", () => {
+    width = 844;
+    height = 390;
+    load("blank");
+    click('button[aria-label="工作台选项"]');
+    const menu = document.querySelector(".pg-options")!;
+    expect(menu?.textContent).toContain("刷新或关闭前请复制源码");
+    act(() => menu.querySelector<HTMLButtonElement>('button[aria-label="切换只读模式"]')!.click());
+    expect(content().getAttribute("contenteditable")).toBe("false");
+    act(() => menu.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click());
+    expect(document.querySelector(".pg-sheet .pg-raw pre")?.textContent).toBe("");
+    expect(document.querySelector(".pg-options")).toBeNull();
+  });
+
   it("ignores late copy results after a sample change, edit, or newer copy", async () => {
     const requests: { resolve: () => void; reject: () => void }[] = [];
     const writeText = vi.fn(
