@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>ThatsWrite</title>
+  <style>
+    :root { --brand: oklch(0.48 0.17 260); --ink: oklch(0.998 0.002 260); }
+    rect { fill: var(--brand); }
+    path { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+  <rect width="32" height="32" rx="8"/>
+  <path d="M8 23l2-8 8-8a5 5 0 0 1 7 7l-8 8-9 1Zm-1 2L20 12m-7 7h7"/>
+</svg>
