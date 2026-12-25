@@ -1,7 +1,7 @@
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, redo, undo } from "@codemirror/commands";
 import { syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
-import { EditorView, keymap, placeholder as cmPlaceholder } from "@codemirror/view";
+import { EditorView, keymap, placeholder as cmPlaceholder, ViewPlugin } from "@codemirror/view";
 import { createMarkdownLanguage } from "./markdown/markdown-language.js";
 import { createThreeModeDecorationPlugin } from "./plugins/decoration-engine.js";
 import { thatsWriteKeymap } from "./plugins/keymap-and-commands.js";
@@ -52,6 +52,52 @@ function accessMode(readOnly: boolean): Extension {
     ),
   ];
 }
+
+// CM ignores native widget keys, and panels sit outside the content DOM.
+// Listen on this view only, leaving ordinary typing and native control keys alone.
+const widgetHistory = ViewPlugin.define((view) => {
+  const platform = view.dom.ownerDocument.defaultView?.navigator.platform ?? "";
+  const apple = /Mac|iPad|iPhone|iPod/.test(platform);
+
+  function keydown(event: KeyboardEvent) {
+    const mod = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    if (
+      !mod ||
+      event.defaultPrevented ||
+      !event.cancelable ||
+      event.altKey ||
+      event.isComposing ||
+      event.keyCode === 229 ||
+      view.compositionStarted ||
+      view.composing ||
+      view.state.readOnly ||
+      !view.state.facet(EditorView.editable)
+    ) {
+      return;
+    }
+
+    const target = view.root.activeElement;
+    if (
+      !target ||
+      target !== event.target ||
+      target.closest(".cm-editor") !== view.dom ||
+      !target.matches(
+        ".cm-content .tw-task-checkbox-wrap > input.tw-task-checkbox[type=checkbox]:enabled, " +
+          ".cm-panels .tw-table-controls button:enabled",
+      )
+    ) {
+      return;
+    }
+
+    const key = event.key.toLowerCase();
+    if (key !== "z" && !(key === "y" && !apple && !event.shiftKey)) return;
+    const command = key === "y" || event.shiftKey ? redo : undo;
+    if (command(view)) event.preventDefault();
+  }
+
+  view.dom.addEventListener("keydown", keydown);
+  return { destroy: () => view.dom.removeEventListener("keydown", keydown) };
+});
 
 /**
  * Creates a framework-agnostic ThatsWrite CodeMirror 6 editor instance.
@@ -120,6 +166,7 @@ export function createThatsWriteEditor(options: ThatsWriteEditorOptions): ThatsW
   function extensions(mode: EditorMode, readOnly: boolean): Extension {
     return [
       history(),
+      widgetHistory,
       keymap.of([...thatsWriteKeymap, ...defaultKeymap, ...historyKeymap]),
       EditorView.lineWrapping,
       EditorView.editorAttributes.compute([editorModeField], (state) => ({
