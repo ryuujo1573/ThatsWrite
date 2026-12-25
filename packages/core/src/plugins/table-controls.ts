@@ -6,7 +6,7 @@ import { editorModeField, pointerSelectingField } from "../state/mode-compartmen
 interface Controls {
   first: boolean;
   last: boolean;
-  atEnd: boolean;
+  needsParagraph: boolean;
 }
 
 type Action = "previous" | "next" | "append" | "exit" | "paragraph";
@@ -69,14 +69,14 @@ export function createTableControls(
       if (!controls) return null;
       if (target === previous) return "previous";
       if (target === next) return controls.last ? "append" : "next";
-      if (target === exit) return controls.atEnd ? "paragraph" : "exit";
+      if (target === exit) return controls.needsParagraph ? "paragraph" : "exit";
       return null;
     }
     function refresh() {
       const controls = view.state.field(field)!;
       previous.disabled = controls.first;
       const forward = controls.last ? "加行" : "下格";
-      const leave = controls.atEnd ? "另起一段" : "退出";
+      const leave = controls.needsParagraph ? "另起一段" : "退出";
       if (next.textContent !== forward) next.textContent = forward;
       if (exit.textContent !== leave) exit.textContent = leave;
     }

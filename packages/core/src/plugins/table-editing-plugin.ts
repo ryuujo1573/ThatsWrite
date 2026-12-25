@@ -1,6 +1,14 @@
-import { isolateHistory, temporarilySetTabFocusMode } from "@codemirror/commands";
+import { invertedEffects, isolateHistory, temporarilySetTabFocusMode } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
-import { Facet, type EditorState } from "@codemirror/state";
+import {
+  type ChangeDesc,
+  EditorSelection,
+  type EditorState,
+  Facet,
+  StateEffect,
+  type Text,
+  Transaction,
+} from "@codemirror/state";
 import { Decoration, EditorView, keymap } from "@codemirror/view";
 import type { Tree } from "@lezer/common";
 import { preservesBlockNeighbors } from "../markdown/block-boundaries.js";
@@ -61,18 +69,78 @@ function emptyRow(columns: number): string {
   return "|" + "  |".repeat(columns);
 }
 
+// When CM inverts a history event again, it can only map a selection through
+// the edit. A caret inside the inserted text cannot map back to a selected
+// cell. Carry both endpoints with the event, including across further inversions.
+const boundarySelection = StateEffect.define<{
+  start: EditorSelection;
+  target: EditorSelection;
+  changes: ChangeDesc;
+}>({
+  map({ start, target, changes }, mapping) {
+    // A non-history edit maps the two sides in different document coordinates.
+    const mapped = changes.mapDesc(mapping);
+    if (mapped.empty) return undefined;
+    return {
+      start: start.map(mapping),
+      target: target.map(mapping.mapDesc(changes, true)),
+      changes: mapped,
+    };
+  },
+});
+
+function invertBoundary(tr: Transaction) {
+  for (const effect of tr.effects) {
+    if (effect.is(boundarySelection)) {
+      const { start, target } = effect.value;
+      return [
+        boundarySelection.of({ start: target, target: start, changes: tr.changes.invertedDesc }),
+      ];
+    }
+  }
+  return [];
+}
+
+const boundaryHistory = [
+  invertedEffects.of(invertBoundary),
+  // Native undo/redo bypass transaction filters. Correct only a mismatched
+  // selection, never the document or the history stacks.
+  EditorView.updateListener.of(({ view, state, transactions }) => {
+    const tr = transactions.at(-1);
+    if (!tr || view.state !== state || !(tr.isUserEvent("undo") || tr.isUserEvent("redo"))) return;
+    for (const effect of tr.effects) {
+      if (!effect.is(boundarySelection) || state.selection.eq(effect.value.target)) continue;
+      view.dispatch({
+        selection: effect.value.target,
+        annotations: Transaction.addToHistory.of(false),
+        scrollIntoView: true,
+      });
+      return;
+    }
+  }),
+];
+
 function appendAtBoundary(view: EditorView, from: number, insert: string, anchor: number) {
-  const change = view.state.update({
-    changes: { from, insert },
-    selection: { anchor },
+  // Install once with the first edit so its history survives removing the
+  // table plugin. CM reads invertedEffects from the transaction's start state.
+  const setup = view.state.facet(invertedEffects).includes(invertBoundary)
+    ? null
+    : view.state.update({ effects: StateEffect.appendConfig.of(boundaryHistory) });
+  const state = setup?.state ?? view.state;
+  const changes = state.changes({ from, insert });
+  const target = EditorSelection.single(anchor);
+  const change = state.update({
+    changes,
+    selection: target,
+    effects: boundarySelection.of({ start: state.selection, target, changes: changes.desc }),
     annotations: [formatCommandAnnotation.of(true), isolateHistory.of("full")],
     scrollIntoView: true,
   });
   if (!change.docChanged) return false;
-  // CM otherwise derives the redo cursor by mapping the original selection,
-  // which may be far from the appended text. Record the target as the first
-  // post-edit selection in the same view update, with only one history change.
-  view.dispatch([change, change.state.update({ selection: change.newSelection })]);
+  // Seed CM's selection history too, so the first redo lands directly at
+  // the target without needing a corrective selection update.
+  const post = change.state.update({ selection: change.newSelection });
+  view.dispatch(setup ? [setup, change, post] : [change, post]);
   return true;
 }
 
@@ -109,6 +177,31 @@ function moveCell(view: EditorView, backwards: boolean, current = editableCell(v
   return appendAtBoundary(view, table.to, prefix + emptyRow(columns), table.to + prefix.length + 2);
 }
 
+// GFM accepts plain text as another table row. Keep one blank line on
+// either side of the typing line, unless the document ends there.
+function planTableExit(doc: Text, end: number) {
+  const lastRow = doc.lineAt(end);
+  if (lastRow.to !== end) return null;
+  if (lastRow.number === doc.lines) return { from: end, insert: "\n\n", anchor: end + 2 };
+
+  const blank = /^[ \t]*$/;
+  const separator = doc.line(lastRow.number + 1);
+  if (!blank.test(separator.text)) {
+    return { from: end, insert: "\n\n\n", anchor: end + 2 };
+  }
+  if (separator.number === doc.lines) {
+    return { from: separator.to, insert: "\n", anchor: separator.to + 1 };
+  }
+
+  const target = doc.line(separator.number + 1);
+  if (!blank.test(target.text)) {
+    return { from: target.from, insert: "\n\n", anchor: target.from };
+  }
+  // Start before any existing whitespace to avoid creating indented code.
+  const needsSeparator = target.number < doc.lines && !blank.test(doc.line(target.number + 1).text);
+  return { from: target.to, insert: needsSeparator ? "\n" : "", anchor: target.from };
+}
+
 function controlState(state: EditorState) {
   if (
     state.readOnly ||
@@ -122,11 +215,12 @@ function controlState(state: EditorState) {
   const current = locate(state, syntaxTree(state));
   if (!current) return null;
   const { row, column, rows, columns, table } = current;
-  if (table.to !== state.doc.lineAt(table.to).to) return null;
+  const exit = planTableExit(state.doc, table.to);
+  if (!exit) return null;
   return {
     first: row === 0 && column === 0,
     last: row === rows.length - 1 && column === columns - 1,
-    atEnd: table.to === state.doc.length,
+    needsParagraph: !!exit.insert,
   };
 }
 
@@ -141,19 +235,12 @@ const tableControls = createTableControls(controlState, (view, action) => {
     const last = row === rows.length - 1 && column === columns - 1;
     return last === (action === "append") && moveCell(view, false, current);
   }
-  const { doc } = view.state;
-  if (action === "exit") {
-    if (table.to >= doc.length) return false;
-    const next = doc.lineAt(table.to + 1);
-    // Prefer the second blank line if there is one so subsequent typing
-    // leaves a paragraph separator after the GFM table.
-    const following = next.number < doc.lines ? doc.line(next.number + 1) : null;
-    const anchor = !next.length && following?.length === 0 ? following.from : next.from;
-    view.dispatch({ selection: { anchor }, scrollIntoView: true });
-    return true;
-  }
-  if (table.to !== doc.length) return false;
-  return appendAtBoundary(view, table.to, "\n\n", table.to + 2);
+  const exit = planTableExit(view.state.doc, table.to);
+  if (!exit || !!exit.insert !== (action === "paragraph")) return false;
+  const { from, insert, anchor } = exit;
+  if (insert) return appendAtBoundary(view, from, insert, anchor);
+  view.dispatch({ selection: { anchor }, scrollIntoView: true });
+  return true;
 });
 
 /** Insert at the caret or replace exactly the selected text, with blank block separators. */

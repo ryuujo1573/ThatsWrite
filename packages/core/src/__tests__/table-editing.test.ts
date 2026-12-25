@@ -1,5 +1,6 @@
 import { redo, redoDepth, undo, undoDepth } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
+import { Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createThatsWriteEditor } from "../create-editor.js";
@@ -106,6 +107,67 @@ describe("GFM table navigation", () => {
     expect(view.state.selection.main.head).toBe(anchor);
     expect(redo(view)).toBe(true);
     expect(editor.getValue()).toBe(source + "\n|  |  |" + tail);
+  });
+
+  it("retains both sides of a Tab append across mode and plugin changes", () => {
+    const editor = mount(basic);
+    const { view } = editor;
+    const head = basic.indexOf("备注");
+    view.dispatch({ selection: { anchor: head + 2, head } });
+    const before = view.state.selection;
+    expect(press(view)).toBe(true);
+    const after = view.state.selection;
+    expect(after.main.head).toBe(basic.length + 3);
+    view.dispatch({ selection: { anchor: 0 } });
+    editor.setPlugins([]);
+    for (const mode of ["source", "live", "pure"] as const) {
+      editor.setMode(mode);
+      expect(undo(view)).toBe(true);
+      expect(view.state.selection.eq(before)).toBe(true);
+      expect(editor.getValue()).toBe(basic);
+      expect(redoDepth(view.state)).toBe(1);
+      expect(redo(view)).toBe(true);
+      expect(view.state.selection.eq(after)).toBe(true);
+      expect(editor.getValue()).toBe(basic + "\n|  |  |");
+      expect(undoDepth(view.state)).toBe(1);
+      expect(press(view)).toBe(false);
+    }
+    editor.setPlugins([tableEditingPlugin()]);
+    expect(undo(view)).toBe(true);
+    expect(view.state.selection.eq(before)).toBe(true);
+    expect(redo(view)).toBe(true);
+    expect(view.state.selection.eq(after)).toBe(true);
+    expect(press(view)).toBe(true);
+    expect(view.state.selection.main.head).toBe(basic.length + 6);
+    expect(undoDepth(view.state)).toBe(1);
+  });
+
+  it("maps a table history event through unrecorded changes on both branches", () => {
+    const editor = mount(basic);
+    const { view } = editor;
+    const head = basic.indexOf("备注");
+    view.dispatch({ selection: { anchor: head + 2, head } });
+    expect(press(view)).toBe(true);
+    const prefix = "🌳前言\n\n";
+    const prepend = () =>
+      view.dispatch({
+        changes: { from: 0, insert: prefix },
+        annotations: Transaction.addToHistory.of(false),
+      });
+    prepend();
+    expect(undo(view)).toBe(true);
+    expect(view.state.selection.main.head).toBe(prefix.length + head);
+    prepend();
+    const shifted = prefix + prefix + basic;
+    for (let i = 0; i < 3; i++) {
+      expect(redo(view)).toBe(true);
+      expect(editor.getValue()).toBe(shifted + "\n|  |  |");
+      expect(view.state.selection.main.head).toBe(shifted.length + 3);
+      expect(undo(view)).toBe(true);
+      expect(editor.getValue()).toBe(shifted);
+      expect(view.state.selection.main.head).toBe(prefix.length * 2 + head);
+      expect(view.state.selection.main.anchor).toBe(prefix.length * 2 + head + 2);
+    }
   });
 
   it("keeps three-column indentation and isolates each append from typing", () => {
