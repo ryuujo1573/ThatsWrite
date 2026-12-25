@@ -1,6 +1,6 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { EditorState, type Extension } from "@codemirror/state";
+import { syntaxHighlighting, syntaxTree } from "@codemirror/language";
+import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import { EditorView, keymap, placeholder as cmPlaceholder } from "@codemirror/view";
 import { createMarkdownLanguage } from "./markdown/markdown-language.js";
 import { createThreeModeDecorationPlugin } from "./plugins/decoration-engine.js";
@@ -16,12 +16,13 @@ import {
   readOnlyCompartment,
   setEditorModeEffect,
 } from "./state/mode-compartment.js";
-import { thatsWriteTheme } from "./theme/cm-theme.js";
+import { thatsWriteHighlightStyle, thatsWriteTheme } from "./theme/cm-theme.js";
 import type {
   EditorMode,
   FormatState,
   ThatsWriteEditorInstance,
   ThatsWriteEditorOptions,
+  ThatsWritePlugin,
 } from "./types.js";
 
 /**
@@ -31,6 +32,27 @@ function normalizeMarkdown(value: string): string {
   return value.replace(/\r\n?/g, "\n");
 }
 
+function sameItems<T>(left: readonly T[], right: readonly T[]): boolean {
+  return left.length === right.length && left.every((item, i) => item === right[i]);
+}
+
+function getLanguageResolvers(plugins: readonly ThatsWritePlugin[]) {
+  return plugins.flatMap((plugin) => plugin.resolveCodeLanguage ?? []);
+}
+
+function accessMode(readOnly: boolean): Extension {
+  if (!readOnly) return [];
+  return [
+    EditorState.readOnly.of(true),
+    EditorView.editable.of(false),
+    // Markdown's Enter and Backspace key bindings can dispatch even on a
+    // non-editable DOM node. Retain navigation and host-supplied setValue.
+    EditorState.transactionFilter.of((tr) =>
+      tr.docChanged && !tr.annotation(externalValueAnnotation) ? [] : tr,
+    ),
+  ];
+}
+
 /**
  * Creates a framework-agnostic ThatsWrite CodeMirror 6 editor instance.
  * Markdown text is the single source of truth across Pure Edit, Live Preview, and Source modes.
@@ -38,17 +60,29 @@ function normalizeMarkdown(value: string): string {
 export function createThatsWriteEditor(options: ThatsWriteEditorOptions): ThatsWriteEditorInstance {
   const initialMode: EditorMode = options.initialMode ?? "pure";
   const initialDoc = normalizeMarkdown(options.initialValue ?? "");
-  const readOnly = options.readOnly ?? false;
+  const pluginSlot = new Compartment();
+  let plugins: readonly ThatsWritePlugin[] = [...(options.plugins ?? [])];
+  let grammar = getPluginMarkdownExtensions(plugins);
+  let resolvers = getLanguageResolvers(plugins);
+  let language = createMarkdownLanguage(grammar, resolvers);
 
-  const plugins = options.plugins ?? [];
-  const pluginMarkdownExts = getPluginMarkdownExtensions(plugins);
-  const pluginCmExts = plugins.flatMap((p) => p.cmExtensions ?? []);
+  function pluginExtensions(): Extension {
+    return [
+      language,
+      createThreeModeDecorationPlugin(plugins),
+      createPureEditExtension(plugins),
+      plugins.flatMap((plugin) => plugin.cmExtensions ?? []),
+    ];
+  }
 
   let lastFormatState: FormatState | null = null;
   let lastMode: EditorMode = initialMode;
 
   const updateListener = EditorView.updateListener.of((update) => {
-    if (update.docChanged && !update.transactions.every((tr) => tr.annotation(externalValueAnnotation))) {
+    if (
+      update.docChanged &&
+      !update.transactions.every((tr) => tr.annotation(externalValueAnnotation))
+    ) {
       options.onChange?.(update.state.doc.toString());
     }
 
@@ -59,7 +93,13 @@ export function createThatsWriteEditor(options: ThatsWriteEditorOptions): ThatsW
       options.onModeChange?.(currentMode);
     }
 
-    if (update.docChanged || update.selectionSet || modeChanged) {
+    if (
+      update.docChanged ||
+      update.selectionSet ||
+      modeChanged ||
+      syntaxTree(update.startState) !== syntaxTree(update.state) ||
+      update.transactions.some((tr) => tr.reconfigured)
+    ) {
       const nextFormat = computeFormatState(update.state, plugins);
       if (!lastFormatState || !isFormatStateEqual(lastFormatState, nextFormat)) {
         lastFormatState = nextFormat;
@@ -77,34 +117,33 @@ export function createThatsWriteEditor(options: ThatsWriteEditorOptions): ThatsW
     },
   });
 
-  const baseExtensions: Extension[] = [
-    history(),
-    keymap.of([...thatsWriteKeymap, ...defaultKeymap, ...historyKeymap]),
-    EditorView.lineWrapping,
-    EditorView.contentAttributes.of({
-      "aria-label": options.ariaLabel ?? "Markdown 富文本编辑器",
-      spellcheck: "false",
-    }),
-    readOnlyCompartment.of([
-      EditorState.readOnly.of(readOnly),
-      EditorView.editable.of(!readOnly),
-    ]),
-    placeholderCompartment.of(options.placeholder ? cmPlaceholder(options.placeholder) : []),
-    editorModeField.init(() => initialMode),
-    pointerSelectingField,
-    createMarkdownLanguage(pluginMarkdownExts),
-    syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-    createThreeModeDecorationPlugin(plugins),
-    createPureEditExtension(plugins),
-    thatsWriteTheme,
-    updateListener,
-    focusHandlers,
-    ...pluginCmExts,
-  ];
+  function extensions(mode: EditorMode, readOnly: boolean): Extension {
+    return [
+      history(),
+      keymap.of([...thatsWriteKeymap, ...defaultKeymap, ...historyKeymap]),
+      EditorView.lineWrapping,
+      EditorView.editorAttributes.compute([editorModeField], (state) => ({
+        "data-tw-mode": state.field(editorModeField),
+      })),
+      EditorView.contentAttributes.of({
+        "aria-label": options.ariaLabel ?? "Markdown 富文本编辑器",
+        spellcheck: "false",
+      }),
+      readOnlyCompartment.of(accessMode(readOnly)),
+      placeholderCompartment.of(options.placeholder ? cmPlaceholder(options.placeholder) : []),
+      editorModeField.init(() => mode),
+      pointerSelectingField,
+      pluginSlot.of(pluginExtensions()),
+      syntaxHighlighting(thatsWriteHighlightStyle, { fallback: true }),
+      thatsWriteTheme,
+      updateListener,
+      focusHandlers,
+    ];
+  }
 
   const state = EditorState.create({
     doc: initialDoc,
-    extensions: baseExtensions,
+    extensions: extensions(initialMode, options.readOnly ?? false),
   });
 
   const view = new EditorView({
@@ -131,20 +170,9 @@ export function createThatsWriteEditor(options: ThatsWriteEditorOptions): ThatsW
         const currentReadOnly = view.state.readOnly;
         const freshState = EditorState.create({
           doc: normalized,
-          extensions: baseExtensions,
+          extensions: extensions(currentMode, currentReadOnly),
         });
         view.setState(freshState);
-        if (currentMode !== initialMode) {
-          view.dispatch({ effects: setEditorModeEffect.of(currentMode) });
-        }
-        if (currentReadOnly !== readOnly) {
-          view.dispatch({
-            effects: readOnlyCompartment.reconfigure([
-              EditorState.readOnly.of(currentReadOnly),
-              EditorView.editable.of(!currentReadOnly),
-            ]),
-          });
-        }
         const nextFormat = computeFormatState(view.state, plugins);
         if (!lastFormatState || !isFormatStateEqual(lastFormatState, nextFormat)) {
           lastFormatState = nextFormat;
@@ -167,12 +195,23 @@ export function createThatsWriteEditor(options: ThatsWriteEditorOptions): ThatsW
         effects: setEditorModeEffect.of(mode),
       });
     },
+    setPlugins(nextPlugins) {
+      if (sameItems(plugins, nextPlugins)) return;
+      plugins = [...nextPlugins];
+      // A visual-only toggle should not invalidate the incremental Markdown parse.
+      const nextGrammar = getPluginMarkdownExtensions(plugins);
+      const nextResolvers = getLanguageResolvers(plugins);
+      if (!sameItems(grammar, nextGrammar) || !sameItems(resolvers, nextResolvers)) {
+        grammar = nextGrammar;
+        resolvers = nextResolvers;
+        language = createMarkdownLanguage(grammar, resolvers);
+      }
+      view.dispatch({ effects: pluginSlot.reconfigure(pluginExtensions()) });
+    },
     setReadOnly(nextReadOnly: boolean) {
+      if (view.state.readOnly === nextReadOnly) return;
       view.dispatch({
-        effects: readOnlyCompartment.reconfigure([
-          EditorState.readOnly.of(nextReadOnly),
-          EditorView.editable.of(!nextReadOnly),
-        ]),
+        effects: readOnlyCompartment.reconfigure(accessMode(nextReadOnly)),
       });
     },
     getFormatState() {

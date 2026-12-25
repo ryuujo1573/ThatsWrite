@@ -1,19 +1,14 @@
-import { syntaxTree } from "@codemirror/language";
-import { type EditorState, type Range, StateField } from "@codemirror/state";
-import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemirror/view";
+import { type EditorView, WidgetType } from "@codemirror/view";
+import { createFencePreviewField } from "./block-preview.js";
 import {
   flattenTreeNodes,
   parseTreeBlock,
   type TreeNode,
   type TreeNodeKind,
 } from "../markdown/tree-parser.js";
-import { editorModeField, setEditorModeEffect } from "../state/mode-compartment.js";
 import type { ThatsWritePlugin } from "../types.js";
 
 export const TREE_BLOCK_PLUGIN_NAME = "tree-block";
-
-const TREE_FENCE_OPEN_RE = /^\s*`{3,}\s*tree(?:\s|$)/i;
-const TREE_FENCE_CLOSE_RE = /^\s*`{3,}\s*$/;
 
 function getKindGlyph(kind: TreeNodeKind): string {
   switch (kind) {
@@ -34,9 +29,6 @@ class TreeBlockWidget extends WidgetType {
   constructor(
     readonly source: string,
     readonly nodes: readonly TreeNode[],
-    readonly blockFrom: number,
-    readonly blockTo: number,
-    readonly firstBodyPos: number,
     readonly readOnly: boolean,
     readonly isPreview: boolean,
   ) {
@@ -46,14 +38,13 @@ class TreeBlockWidget extends WidgetType {
   override eq(other: TreeBlockWidget): boolean {
     return (
       other.source === this.source &&
-      other.blockFrom === this.blockFrom &&
-      other.blockTo === this.blockTo &&
       other.readOnly === this.readOnly &&
       other.isPreview === this.isPreview
     );
   }
 
   override toDOM(view: EditorView): HTMLElement {
+    const document = view.dom.ownerDocument;
     const container = document.createElement("div");
     container.className = this.isPreview ? "tw-tree-block tw-tree-block-preview" : "tw-tree-block";
     container.dataset.twTree = "true";
@@ -69,9 +60,9 @@ class TreeBlockWidget extends WidgetType {
     const enterEdit = (event: Event) => {
       event.preventDefault();
       event.stopPropagation();
-      if (this.readOnly) return;
-      const targetPos = Math.min(this.firstBodyPos, view.state.doc.length);
-      view.dispatch({ selection: { anchor: targetPos } });
+      if (this.readOnly || view.state.readOnly || !view.contentDOM.contains(container)) return;
+      const opening = view.state.doc.lineAt(view.posAtDOM(container));
+      view.dispatch({ selection: { anchor: opening.to + 1 }, scrollIntoView: true });
       view.focus();
     };
 
@@ -154,119 +145,18 @@ class TreeBlockWidget extends WidgetType {
     return container;
   }
 
-  override ignoreEvent(event: Event): boolean {
-    if (this.isPreview) return true;
-    return event.type === "mousedown" || event.type === "click";
-  }
 }
 
-function selectionTouchesBlock(state: EditorState, from: number, to: number): boolean {
-  for (const range of state.selection.ranges) {
-    if (range.empty) {
-      if (range.from >= from && range.from <= to) return true;
-    } else {
-      if (range.from <= to && range.to >= from) return true;
-    }
-  }
-  return false;
-}
-
-function buildTreeBlockDecorations(state: EditorState): DecorationSet {
-  const mode = state.field(editorModeField);
-  if (mode === "source") return Decoration.none;
-
-  const doc = state.doc;
-  const readOnly = state.readOnly;
-  const decos: Range<Decoration>[] = [];
-
-  syntaxTree(state).iterate({
-    enter(node) {
-      if (node.name !== "FencedCode") return;
-
-      const startLine = doc.lineAt(node.from);
-      if (!TREE_FENCE_OPEN_RE.test(startLine.text)) return false;
-
-      const endLine = doc.lineAt(node.to);
-      const hasClosingFence = endLine.number > startLine.number && TREE_FENCE_CLOSE_RE.test(endLine.text);
-      const bodyStartLine = startLine.number + 1;
-      const bodyEndLine = hasClosingFence ? endLine.number - 1 : endLine.number;
-
-      const bodyLines: string[] = [];
-      for (let ln = bodyStartLine; ln <= bodyEndLine; ln++) {
-        bodyLines.push(doc.line(ln).text);
-      }
-      const bodySource = bodyLines.join("\n");
-      const parsedNodes = parseTreeBlock(bodySource);
-      if (parsedNodes.length === 0) return false;
-
-      const firstBodyPos =
-        bodyStartLine <= doc.lines ? doc.line(bodyStartLine).from : startLine.to;
-      const active = selectionTouchesBlock(state, node.from, node.to);
-
-      if (!active) {
-        decos.push(
-          Decoration.replace({
-            widget: new TreeBlockWidget(
-              bodySource,
-              parsedNodes,
-              node.from,
-              node.to,
-              firstBodyPos,
-              readOnly,
-              false,
-            ),
-            block: true,
-          }).range(node.from, node.to),
-        );
-      } else if (mode === "live") {
-        decos.push(
-          Decoration.widget({
-            widget: new TreeBlockWidget(
-              bodySource,
-              parsedNodes,
-              node.from,
-              node.to,
-              firstBodyPos,
-              true,
-              true,
-            ),
-            block: true,
-            side: 1,
-          }).range(node.to),
-        );
-      }
-
-      return false;
-    },
-  });
-
-  return Decoration.set(decos, true);
-}
-
-const treeBlockDecorationField = StateField.define<DecorationSet>({
-  create(state) {
-    return buildTreeBlockDecorations(state);
-  },
-  update(decorations, tr) {
-    const modeChanged = tr.effects.some((e) => e.is(setEditorModeEffect));
-    if (
-      tr.docChanged ||
-      tr.selection ||
-      modeChanged ||
-      syntaxTree(tr.startState) !== syntaxTree(tr.state)
-    ) {
-      return buildTreeBlockDecorations(tr.state);
-    }
-    return decorations;
-  },
-  provide: (field) => EditorView.decorations.from(field),
+const treeBlockDecorationField = createFencePreviewField("tree", (source, readOnly) => {
+  const nodes = parseTreeBlock(source);
+  if (!nodes.length) return null;
+  return {
+    widget: new TreeBlockWidget(source, nodes, readOnly, false),
+    livePreview: () => new TreeBlockWidget(source, nodes, true, true),
+  };
 });
 
-/**
- * Built-in non-GFM plugin that renders ` ```tree ` fenced code blocks as
- * structured table-style tree views in Pure Edit and Live Preview modes
- * (using CodeMirror 6 `StateField` block decorations).
- */
+/** Render a top-level tree fence as an editable directory preview. */
 export function treeBlockPlugin(): ThatsWritePlugin {
   return {
     name: TREE_BLOCK_PLUGIN_NAME,

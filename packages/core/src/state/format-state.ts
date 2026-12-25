@@ -8,6 +8,8 @@ import {
 } from "../types.js";
 
 const HEADING_NODE_TO_LEVEL: Record<string, HeadingLevel> = {
+  SetextHeading1: 1,
+  SetextHeading2: 2,
   ATXHeading1: 1,
   ATXHeading2: 2,
   ATXHeading3: 3,

@@ -1,8 +1,12 @@
+import { Facet } from "@codemirror/state";
 import { Decoration } from "@codemirror/view";
 import { HighlightExtension, resolveHighlightColor } from "../markdown/highlight-extension.js";
 import type { ThatsWritePlugin } from "../types.js";
 
 export const HIGHLIGHT_PLUGIN_NAME = "highlight";
+export const highlightEnabled = Facet.define<boolean, boolean>({
+  combine: (values) => values.includes(true),
+});
 
 const highlightAttrDeco = Decoration.mark({ class: "tw-highlight-attr" });
 
@@ -16,6 +20,7 @@ const highlightAttrDeco = Decoration.mark({ class: "tw-highlight-attr" });
 export function highlightPlugin(): ThatsWritePlugin {
   return {
     name: HIGHLIGHT_PLUGIN_NAME,
+    cmExtensions: [highlightEnabled.of(true)],
     markdownExtensions: [HighlightExtension],
     decorateNode(node, ctx) {
       const { from, to, name } = node;

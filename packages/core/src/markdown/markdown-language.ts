@@ -1,4 +1,5 @@
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { LanguageDescription } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import type { Tree } from "@lezer/common";
 import {
@@ -62,10 +63,21 @@ export function parseLinkMarkdown(raw: string): { text: string; textLen: number;
  * - Code block language highlighting via `@codemirror/language-data`
  * - Any user-provided plugin Markdown extensions (strictly opt-in)
  */
-export function createMarkdownLanguage(extraExtensions: MarkdownConfig[] = []) {
+export function createMarkdownLanguage(
+  extraExtensions: MarkdownConfig[] = [],
+  languageResolvers: readonly ((info: string) => string | undefined)[] = [],
+) {
   return markdown({
     base: markdownLanguage,
-    codeLanguages: languages,
+    codeLanguages: languageResolvers.length
+      ? (info) => {
+          for (const resolve of languageResolvers) {
+            const name = resolve(info);
+            if (name) return LanguageDescription.matchLanguageName(languages, name, true);
+          }
+          return LanguageDescription.matchLanguageName(languages, info, true);
+        }
+      : languages,
     extensions: createMarkdownExtensions(extraExtensions),
   });
 }

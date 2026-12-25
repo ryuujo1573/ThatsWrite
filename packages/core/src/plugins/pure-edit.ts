@@ -1,6 +1,6 @@
-import { syntaxTree } from "@codemirror/language";
+import { syntaxTree, syntaxTreeAvailable } from "@codemirror/language";
 import { EditorState, type Extension, type Transaction } from "@codemirror/state";
-import type { SyntaxNode } from "@lezer/common";
+import type { SyntaxNode, Tree } from "@lezer/common";
 import {
   editorModeField,
   externalValueAnnotation,
@@ -54,11 +54,25 @@ function resolveWrapper(
   };
 }
 
-function isInsideCode(state: EditorState, pos: number): boolean {
+// A grammar switch can leave the caret far beyond the new parser's initial
+// viewport. Require coverage of the whole edit, including reverse selections,
+// without advancing the parser synchronously in the input path.
+function treeForEdit(tr: Transaction): Tree | null {
+  const state = tr.startState;
+  const tree = syntaxTree(state);
+  let end = state.selection.main.to;
+  tr.changes.iterChangedRanges((_from, to) => {
+    end = Math.max(end, to);
+  });
+  const upto = Math.min(state.doc.length, end + 1);
+  return tree.length >= upto && syntaxTreeAvailable(state, upto) ? tree : null;
+}
+
+function isInsideCode(tree: Tree, pos: number): boolean {
   let inside = false;
-  syntaxTree(state).iterate({
+  tree.iterate({
     from: Math.max(0, pos - 1),
-    to: Math.min(state.doc.length, pos + 1),
+    to: Math.min(tree.length, pos + 1),
     enter(node) {
       if (node.name === "FencedCode" || node.name === "CodeBlock" || node.name === "InlineCode") {
         if (node.from <= pos && pos <= node.to) {
@@ -119,10 +133,12 @@ export function createPureEditExtension(plugins: readonly ThatsWritePlugin[] = [
       tr.isUserEvent("delete.selection") ||
       tr.isUserEvent("delete.cut")
     ) {
+      const tree = treeForEdit(tr);
+      if (!tree) return tr;
       const sel = prevState.selection.main;
 
       // 1) Block-start Backspace: cursor right after `# `, `> `, `- `, `1. `, `- [ ] `
-      if (sel.empty && tr.isUserEvent("delete.backward") && !isInsideCode(prevState, sel.from)) {
+      if (sel.empty && tr.isUserEvent("delete.backward") && !isInsideCode(tree, sel.from)) {
         const line = prevState.doc.lineAt(sel.from);
         const match = BLOCK_PREFIX_RE.exec(line.text);
         if (match && match[0]) {
@@ -139,7 +155,6 @@ export function createPureEditExtension(plugins: readonly ThatsWritePlugin[] = [
 
       // 2 & 3) Empty-inline cleanup & cross-boundary selection healing
       let healed: { from: number; to: number; insert: string; cursor: number } | null = null;
-      const tree = syntaxTree(prevState);
 
       tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
         if (healed || inserted.length > 0) return;
@@ -229,13 +244,15 @@ export function createPureEditExtension(plugins: readonly ThatsWritePlugin[] = [
 
     // ── 4: Minimal Escaping on Manual Typing (never on paste / code) ────
     if (tr.isUserEvent("input.type")) {
+      const tree = treeForEdit(tr);
+      if (!tree) return tr;
       let escapeEdit: { from: number; to: number; insert: string; moveCursorToEnd?: boolean } | null = null;
 
       tr.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
         if (escapeEdit || fromA !== toA) return;
         const text = inserted.toString();
         if (text.length !== 1) return;
-        if (isInsideCode(prevState, fromA)) return;
+        if (isInsideCode(tree, fromA)) return;
 
         const newLine = tr.newDoc.lineAt(fromB);
         const beforeInLine = newLine.text.slice(0, fromB - newLine.from);

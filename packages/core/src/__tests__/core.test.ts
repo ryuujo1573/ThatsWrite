@@ -1,13 +1,16 @@
 import { redo, undo } from "@codemirror/commands";
-import { syntaxTree } from "@codemirror/language";
+import { forceParsing, syntaxTree } from "@codemirror/language";
 import { Transaction } from "@codemirror/state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CJK_EMPHASIS_PLUGIN_NAME,
   cjkEmphasisPlugin,
+  codeBlockPlugin,
   createThatsWriteEditor,
   flattenTreeNodes,
+  getEditorHeadings,
   getPluginMarkdownExtensions,
+  goToHeading,
   hasPlugin,
   HIGHLIGHT_COLORS,
   HIGHLIGHT_PLUGIN_NAME,
@@ -16,7 +19,9 @@ import {
   insertHorizontalRule,
   insertImage,
   insertLink,
+  mathBlockPlugin,
   isSafeUrl,
+  outlinePlugin,
   parseHighlightColorAttr,
   parseImageMarkdown,
   parseLinkMarkdown,
@@ -26,6 +31,7 @@ import {
   resolveHighlightColor,
   setHeading,
   setHighlight,
+  tableEditingPlugin,
   TREE_BLOCK_PLUGIN_NAME,
   treeBlockPlugin,
   type ThatsWriteEditorInstance,
@@ -129,6 +135,174 @@ describe("Pure GFM default (no plugins)", () => {
     expect(hasPlugin(recommendedPlugins, HIGHLIGHT_PLUGIN_NAME)).toBe(true);
     expect(hasPlugin(recommendedPlugins, CJK_EMPHASIS_PLUGIN_NAME)).toBe(true);
     expect(hasPlugin(recommendedPlugins, TREE_BLOCK_PLUGIN_NAME)).toBe(true);
+  });
+});
+
+describe("Replacing plugins in a running editor", () => {
+  it("preserves a backwards selection, undo/redo, and the live document while replacing syntax", () => {
+    const onChange = vi.fn();
+    const onFormatStateChange = vi.fn();
+    const editor = createTestEditor("==abc=={.pink}", {
+      initialMode: "live",
+      onChange,
+      onFormatStateChange,
+    });
+    const { view } = editor;
+    const originalDOM = view.contentDOM;
+    view.dispatch({ changes: { from: 3, insert: "中" }, selection: { anchor: 5, head: 2 } });
+    const before = view.state;
+    editor.setPlugins([highlightPlugin()]);
+    expect(editor.getFormatState().highlight).toBe("pink");
+    expect(onFormatStateChange.mock.lastCall?.[0].highlight).toBe("pink");
+    editor.setMode("source");
+    editor.setPlugins([]);
+    expect(editor.getFormatState().highlight).toBeNull();
+    expect(onFormatStateChange.mock.lastCall?.[0].highlight).toBeNull();
+    expect(view.contentDOM).toBe(originalDOM);
+    expect(view.state.doc).toBe(before.doc);
+    expect(view.state.selection.eq(before.selection)).toBe(true);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(undo(view)).toBe(true);
+    expect(editor.getValue()).toBe("==abc=={.pink}");
+    editor.setPlugins(recommendedPlugins);
+    expect(redo(view)).toBe(true);
+    expect(editor.getValue()).toBe("==a中bc=={.pink}");
+    expect(editor.getMode()).toBe("source");
+  });
+
+  it("refreshes toolbar state once a changed grammar catches up with a distant cursor", () => {
+    const prefix = "正文 words **abc**.\n\n".repeat(5000);
+    const onFormatStateChange = vi.fn();
+    const editor = createTestEditor(prefix + "==尾巴=={.pink}", { onFormatStateChange });
+    const { view } = editor;
+    view.dispatch({ selection: { anchor: prefix.length + 3 }, scrollIntoView: true });
+    forceParsing(view, view.state.doc.length, 1000);
+    expect(onFormatStateChange.mock.lastCall?.[0].highlight).toBeNull();
+    editor.setPlugins([highlightPlugin()]);
+    forceParsing(view, view.state.doc.length, 1000);
+    expect(editor.getFormatState().highlight).toBe("pink");
+    expect(onFormatStateChange.mock.lastCall?.[0].highlight).toBe("pink");
+  });
+
+  it.each(["pure", "live", "source"] as const)(
+    "does not let Markdown keyboard handlers edit a focused read-only %s document",
+    (initialMode) => {
+      const onChange = vi.fn();
+      const editor = createTestEditor("> # Inside", {
+        plugins: [outlinePlugin()], initialMode, onChange, readOnly: true,
+      });
+      const { view } = editor;
+      function press(key: string) {
+        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      }
+      expect(goToHeading(view, getEditorHeadings(view)[0]!)).toBe(true);
+      expect(document.activeElement).toBe(view.contentDOM);
+      press("Enter");
+      press("Backspace");
+      expect(editor.getValue()).toBe("> # Inside");
+      expect(view.state.selection.main.head).toBe(2);
+      editor.setValue("- [ ] TODO");
+      view.dispatch({ selection: { anchor: view.state.doc.length } });
+      editor.setReadOnly(false);
+      editor.setReadOnly(true);
+      press("Enter");
+      expect(editor.getValue()).toBe("- [ ] TODO");
+      expect(onChange).not.toHaveBeenCalled();
+      editor.setReadOnly(false);
+      press("Enter");
+      expect(editor.getValue()).toBe("- [ ] TODO\n- [ ] ");
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(editor.getValue());
+    },
+  );
+
+  it("lets Tab move between embedded controls after leaving the last cell without editing the table", () => {
+    const doc = [
+      "- [ ] task", "~~~tree\nroot/\n~~~", "~~~math\nx\n~~~", "~~~ts\nlet x\n~~~",
+      "| A | B |\n| --- | --- |\n|  |  |",
+    ].join("\n\n");
+    const editor = createTestEditor(doc, {
+      plugins: [tableEditingPlugin(), treeBlockPlugin(), mathBlockPlugin(), codeBlockPlugin()],
+    });
+    const { view } = editor;
+    const last = doc.lastIndexOf("|") - 1;
+    view.dispatch({ selection: { anchor: last } });
+    const press = (node: Element, key: string) => {
+      const event = new KeyboardEvent("keydown", {
+        key, keyCode: key === "Tab" ? 9 : 27, bubbles: true, cancelable: true,
+      });
+      node.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    press(view.contentDOM, "Escape");
+    expect(press(view.contentDOM, "Tab")).toBe(false);
+    // Keep focus on the controls after CM's temporary Tab focus mode expires.
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3000);
+    try {
+      for (const selector of [".tw-task-checkbox", ".tw-tree-edit-btn", ".tw-math-edit", ".tw-code-copy"]) {
+        const control = view.dom.querySelector<HTMLElement>(selector)!;
+        control.focus();
+        expect(press(control, "Tab"), selector).toBe(false);
+        expect(editor.getValue()).toBe(doc);
+        expect(view.state.selection.main.head).toBe(last);
+      }
+    } finally {
+      clock.mockRestore();
+    }
+    expect(undo(view)).toBe(false);
+  });
+
+  it("keeps the latest plugins, mode and access after an explicit history reset", () => {
+    const editor = createTestEditor();
+    editor.setPlugins([highlightPlugin()]);
+    editor.setMode("live");
+    editor.setReadOnly(true);
+    editor.setValue("==new==", { resetHistory: true });
+    expect(editor.view.state.readOnly).toBe(true);
+    expect(editor.getMode()).toBe("live");
+    expect(editor.getFormatState().highlight).toBe("yellow");
+    editor.setReadOnly(false);
+    expect(undo(editor.view)).toBe(false);
+  });
+
+  it("updates checkbox and tree controls with readOnly, including already rendered widgets", () => {
+    const markdown = "title\n\n- [ ] task\n\n```tree\nroot/\n  child\n```";
+    const editor = createTestEditor(markdown, { plugins: [treeBlockPlugin()] });
+    const checkbox = () => editor.view.dom.querySelector<HTMLInputElement>(".tw-task-checkbox")!;
+    const old = checkbox();
+    expect(old.disabled).toBe(false);
+    expect(editor.view.dom.querySelector(".tw-tree-edit-btn")).not.toBeNull();
+    editor.setReadOnly(true);
+    expect(checkbox().disabled).toBe(true);
+    expect(editor.view.dom.querySelector(".tw-tree-edit-btn")).toBeNull();
+    old.dispatchEvent(new Event("change"));
+    expect(toggleBold(editor.view)).toBe(false);
+    expect(toggleTaskList(editor.view)).toBe(false);
+    expect(insertCodeBlock(editor.view)).toBe(false);
+    expect(editor.getValue()).toBe(markdown);
+    editor.setReadOnly(false);
+    expect(checkbox().disabled).toBe(false);
+    checkbox().click();
+    expect(editor.getValue()).toContain("- [x] task");
+  });
+
+  it("wraps embedded Markdown fences as a single block and refuses multiline code info", () => {
+    const markdown = "```ts\nconst x = 42;\n```";
+    const editor = createTestEditor(markdown);
+    editor.view.dispatch({ selection: { anchor: 0, head: markdown.length } });
+    expect(insertCodeBlock(editor.view, "md\n# invalid")).toBe(false);
+    expect(insertCodeBlock(editor.view, "md")).toBe(true);
+    expect(editor.getValue()).toBe("````md\n" + markdown + "\n````\n");
+    expect(collectTypedSlices(editor.getValue(), "FencedCode")).toHaveLength(1);
+    expect(undo(editor.view)).toBe(true);
+    expect(editor.getValue()).toBe(markdown);
+  });
+
+  it("keeps decoration active while a fence is unfinished, even at a blank EOF", () => {
+    const editor = createTestEditor("```ts\n");
+    expect(editor.view.dom.querySelector(".tw-codeblock-first")).not.toBeNull();
+    editor.setValue("```ts\nvalue");
+    expect(editor.view.dom.querySelector(".tw-codeblock-last")?.textContent).toBe("value");
+    expect(editor.view.dom.querySelector(".tw-codeblock-last .tw-codeblock-fence-dim")).toBeNull();
   });
 });
 
@@ -275,6 +449,39 @@ describe("highlightPlugin (7-color highlighter & attribute whitelist)", () => {
 
   it("does not parse triple equals as Highlight", () => {
     expect(collectTypedSlices("===not highlight===", "Highlight", hlPlugins)).toEqual([]);
+  });
+
+  it("cannot write highlight markup when the plugin is absent or unloaded", () => {
+    const editor = createTestEditor("测试");
+    const { view } = editor;
+    view.dispatch({ selection: { anchor: 2, head: 0 } });
+    const original = view.state.selection;
+    expect(setHighlight(view, "pink")).toBe(false);
+    editor.setPlugins(hlPlugins);
+    expect(setHighlight(view, "bad" as "pink")).toBe(false);
+    editor.setPlugins([]);
+    expect(setHighlight(view, "cyan")).toBe(false);
+    expect(editor.getValue()).toBe("测试");
+    expect(view.state.selection.eq(original)).toBe(true);
+    expect(undo(view)).toBe(false);
+  });
+
+  it("recolors a distant highlight immediately after a grammar change without duplicating its marks", () => {
+    const prefix = "正文 words **abc**.\n\n".repeat(5000);
+    const source = prefix + "==尾巴=={.pink}";
+    const editor = createTestEditor(source, { plugins: hlPlugins });
+    const { view } = editor;
+    view.dispatch({ selection: { anchor: prefix.length + 4, head: prefix.length + 2 } });
+    const before = view.state.selection;
+    forceParsing(view, source.length, 1000);
+    editor.setPlugins([...hlPlugins, codeBlockPlugin()]);
+    expect(setHighlight(view, "cyan")).toBe(true);
+    expect(editor.getValue().slice(prefix.length)).toBe("==尾巴=={.cyan}");
+    forceParsing(view, view.state.doc.length, 1000);
+    expect(editor.getFormatState().highlight).toBe("cyan");
+    expect(undo(view)).toBe(true);
+    expect(editor.getValue()).toBe(source);
+    expect(view.state.selection.eq(before)).toBe(true);
   });
 
   it("applies, switches, and clears highlights via setHighlight command when highlightPlugin is enabled", () => {
@@ -578,6 +785,23 @@ describe("Safe URL validation & link/image commands", () => {
 });
 
 describe("treeBlockPlugin & parseTreeBlock", () => {
+  it("only replaces complete top-level tree fences and looks up the current position on re-entry", () => {
+    const source = ["开头", "  ~~~~TREE  \nroot/\n  child\n  ~~~~", "~~~tree extra\nraw\n~~~", "> ~~~tree\n> nested\n> ~~~", "~~~tree\nunfinished"].join("\n\n");
+    const editor = createTestEditor(source, { plugins: [treeBlockPlugin()] });
+    const { view } = editor;
+    expect(view.dom.querySelectorAll(".tw-tree-block")).toHaveLength(1);
+    const edit = view.dom.querySelector<HTMLButtonElement>(".tw-tree-edit-btn")!;
+    view.dispatch({ changes: { from: 0, insert: "前言\n\n" } });
+    expect(view.dom.querySelector(".tw-tree-edit-btn")).toBe(edit);
+    edit.click();
+    expect(view.state.selection.main.head).toBe(editor.getValue().indexOf("root/"));
+    expect(view.dom.querySelector(".tw-tree-block")).toBeNull();
+    editor.setMode("live");
+    expect(view.dom.querySelectorAll(".tw-tree-block-preview")).toHaveLength(1);
+    editor.setMode("source");
+    expect(view.dom.querySelector(".tw-tree-block")).toBeNull();
+  });
+
   it("parses multi-level repeated dash syntax with tab comments (user example)", () => {
     const source = [
       "viking://resources/",

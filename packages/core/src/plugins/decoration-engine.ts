@@ -2,7 +2,8 @@ import { syntaxTree } from "@codemirror/language";
 import type { Extension, Range } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
-import { parseImageMarkdown, parseLinkMarkdown } from "../markdown/markdown-language.js";
+import { getLinkTarget } from "../markdown/link-target.js";
+import { parseImageMarkdown } from "../markdown/markdown-language.js";
 import {
   editorModeField,
   pointerSelectingField,
@@ -28,6 +29,8 @@ const HEADING_CLASSES: Record<string, string> = {
   ATXHeading4: "tw-heading tw-h4",
   ATXHeading5: "tw-heading tw-h5",
   ATXHeading6: "tw-heading tw-h6",
+  SetextHeading1: "tw-heading tw-h1",
+  SetextHeading2: "tw-heading tw-h2",
 };
 
 const INLINE_FORMATTED_NODES = new Set([
@@ -83,6 +86,19 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
   // Track lines already styled as fenced code or blockquote
   const styledCodeLines = new Set<number>();
   const styledQuoteLines = new Set<number>();
+  const firstVisibleLine = doc.lineAt(view.viewport.from).number;
+  const lastVisibleLine = doc.lineAt(view.viewport.to).number;
+
+  // ViewPlugin replacements cannot span line breaks (e.g. multiline link titles).
+  function hideMarkup(from: number, to: number) {
+    const end = Math.min(lastVisibleLine, doc.lineAt(to).number);
+    for (let ln = Math.max(firstVisibleLine, doc.lineAt(from).number); ln <= end; ln++) {
+      const line = doc.line(ln);
+      const start = Math.max(from, line.from);
+      const stop = Math.min(to, line.to);
+      if (stop > start) decos.push(hiddenMark.range(start, stop));
+    }
+  }
 
   for (const { from: rangeFrom, to: rangeTo } of view.visibleRanges) {
     tree.iterate({
@@ -99,6 +115,39 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
           if (handled === false) return false;
         }
 
+        const headingClass = HEADING_CLASSES[name];
+        if (headingClass) {
+          const marks = node.node.getChildren("HeaderMark");
+          const setext = name.startsWith("Setext");
+          const first = doc.lineAt(from);
+          const last = doc.lineAt(to);
+          const active = canReveal && selectionTouchesRange(view, first.from, last.to);
+          const className = mode === "source" ? headingClass + " tw-source-heading" : headingClass;
+          const end = Math.min(lastVisibleLine, setext ? last.number - 1 : last.number);
+          for (let ln = Math.max(firstVisibleLine, first.number); ln <= end; ln++) {
+            const line = doc.line(ln);
+            decos.push(Decoration.line({ class: className }).range(line.from));
+            if (active && line.length) decos.push(activeBackdropDeco.range(line.from, line.to));
+          }
+          if (mode === "source") return; // HeaderMark children receive source coloring below.
+          for (const mark of marks) {
+            if (active) {
+              decos.push(syntaxMarkDeco.range(mark.from, mark.to));
+            } else if (setext) {
+              hideMarkup(mark.from, last.to);
+            } else if (mark === marks[0]) {
+              const spaces = first.text.slice(mark.to - first.from).match(/^[ \t]*/)?.[0].length ?? 0;
+              hideMarkup(mark.from, mark.to + spaces);
+            } else {
+              const prefix = first.text.slice(marks[0]!.to - first.from, mark.from - first.from);
+              // Avoid overlapping the opening marker on an empty heading like "# #".
+              const content = prefix.trimEnd();
+              hideMarkup(content ? marks[0]!.to + content.length : mark.from, last.to);
+            }
+          }
+          return;
+        }
+
         // ── SOURCE MODE ──────────────────────────────────────────────────
         if (mode === "source") {
           if (
@@ -113,42 +162,16 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
             decos.push(syntaxMarkDeco.range(from, to));
           } else if (name === "URL") {
             decos.push(Decoration.mark({ class: "tw-source-url" }).range(from, to));
-          } else if (HEADING_CLASSES[name]) {
-            const line = doc.lineAt(from);
-            decos.push(Decoration.line({ class: `${HEADING_CLASSES[name]} tw-source-heading` }).range(line.from));
           }
           return;
         }
 
         // ── PURE & LIVE MODES ────────────────────────────────────────────
 
-        // Headings
-        const headingClass = HEADING_CLASSES[name];
-        if (headingClass) {
-          const line = doc.lineAt(from);
-          const active = canReveal && selectionTouchesRange(view, line.from, line.to);
-          decos.push(Decoration.line({ class: headingClass }).range(line.from));
-
-          const headerMark = node.node.getChild("HeaderMark");
-          if (headerMark) {
-            const markEnd =
-              headerMark.to < line.to && doc.sliceString(headerMark.to, headerMark.to + 1) === " "
-                ? headerMark.to + 1
-                : headerMark.to;
-            if (active) {
-              decos.push(activeBackdropDeco.range(line.from, line.to));
-              decos.push(syntaxMarkDeco.range(headerMark.from, markEnd));
-            } else if (markEnd > headerMark.from) {
-              decos.push(hiddenMark.range(headerMark.from, markEnd));
-            }
-          }
-          return;
-        }
-
         // Blockquotes
         if (name === "Blockquote") {
-          const startLine = doc.lineAt(from).number;
-          const endLine = doc.lineAt(to).number;
+          const startLine = Math.max(firstVisibleLine, doc.lineAt(from).number);
+          const endLine = Math.min(lastVisibleLine, doc.lineAt(to).number);
           for (let ln = startLine; ln <= endLine; ln++) {
             if (styledQuoteLines.has(ln)) continue;
             styledQuoteLines.add(ln);
@@ -175,7 +198,10 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
         if (name === "FencedCode") {
           const startLine = doc.lineAt(from).number;
           const endLine = doc.lineAt(to).number;
-          for (let ln = startLine; ln <= endLine; ln++) {
+          const lastChild = node.node.lastChild;
+          const closed = lastChild?.name === "CodeMark" && lastChild.from > from;
+          const visibleEnd = Math.min(endLine, lastVisibleLine);
+          for (let ln = Math.max(startLine, firstVisibleLine); ln <= visibleEnd; ln++) {
             if (styledCodeLines.has(ln)) continue;
             styledCodeLines.add(ln);
             const line = doc.line(ln);
@@ -190,7 +216,7 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
               .join(" ");
             decos.push(Decoration.line({ class: cls }).range(line.from));
 
-            if (isFirst || isLast) {
+            if ((isFirst || (closed && isLast)) && line.length > 0) {
               const active = canReveal && selectionTouchesRange(view, line.from, line.to);
               if (active) {
                 decos.push(syntaxMarkDeco.range(line.from, line.to));
@@ -323,20 +349,18 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
 
         // Links (`[label](url)`)
         if (name === "Link") {
-          const raw = doc.sliceString(from, to);
-          const parsed = parseLinkMarkdown(raw);
-          if (!parsed) return;
+          const target = getLinkTarget(node.node, doc);
+          if (!target) return;
           const active = canReveal && selectionTouchesRange(view, from, to);
-          const textFrom = from + 1;
-          const textTo = textFrom + parsed.textLen;
-          const safe = isSafeUrl(parsed.url);
+          const { labelFrom: textFrom, labelTo: textTo, href } = target;
+          const safe = isSafeUrl(href);
 
           if (textTo > textFrom) {
             decos.push(
               Decoration.mark({
                 class: safe ? "tw-link" : "tw-link tw-link-unsafe",
                 attributes: safe
-                  ? { "data-tw-href": parsed.url, title: `${parsed.url}（按住 ⌘/Ctrl 点击打开）` }
+                  ? { "data-tw-href": href, title: `${href}（按住 ⌘/Ctrl 点击打开）` }
                   : { title: "不安全的链接协议" },
               }).range(textFrom, textTo),
             );
@@ -347,8 +371,8 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
             decos.push(syntaxMarkDeco.range(from, textFrom));
             decos.push(syntaxMarkDeco.range(textTo, to));
           } else {
-            decos.push(hiddenMark.range(from, textFrom));
-            decos.push(hiddenMark.range(textTo, to));
+            hideMarkup(from, textFrom);
+            hideMarkup(textTo, to);
           }
           return;
         }
@@ -418,6 +442,7 @@ export function createThreeModeDecorationPlugin(
           update.docChanged ||
           update.selectionSet ||
           update.viewportChanged ||
+          update.startState.readOnly !== update.state.readOnly ||
           modeChanged ||
           pointerChanged ||
           syntaxTree(update.startState) !== syntaxTree(update.state)

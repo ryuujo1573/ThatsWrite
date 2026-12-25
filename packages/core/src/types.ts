@@ -97,6 +97,8 @@ export interface FormatStateHookContext {
 export interface ThatsWritePlugin {
   name: string;
   markdownExtensions?: MarkdownConfig[];
+  /** Map a custom fence info token to a CodeMirror language name for syntax highlighting. */
+  resolveCodeLanguage?: (info: string) => string | undefined;
   cmExtensions?: Extension[];
   /** Optional node-level decoration hook invoked by the three-mode decoration engine. */
   decorateNode?: (node: SyntaxNodeRef, ctx: PluginDecorationContext) => boolean | void;
@@ -129,6 +131,8 @@ export interface ThatsWriteEditorInstance {
   setValue(markdown: string, options?: { resetHistory?: boolean }): void;
   getMode(): EditorMode;
   setMode(mode: EditorMode): void;
+  /** Replace opt-in extensions in place. Keeps the document, selection and undo history. */
+  setPlugins(plugins: readonly ThatsWritePlugin[]): void;
   setReadOnly(readOnly: boolean): void;
   getFormatState(): FormatState;
   focus(): void;

@@ -38,7 +38,10 @@ export class TaskCheckboxWidget extends WidgetType {
 
     checkbox.addEventListener("change", (event) => {
       event.stopPropagation();
-      if (this.readOnly) return;
+      if (this.readOnly || view.state.readOnly) {
+        checkbox.checked = this.checked;
+        return;
+      }
       const nextInsert = this.checked ? "[ ]" : "[x]";
       view.dispatch({
         changes: { from: this.markerFrom, to: this.markerTo, insert: nextInsert },
@@ -50,9 +53,6 @@ export class TaskCheckboxWidget extends WidgetType {
     return label;
   }
 
-  override ignoreEvent(event: Event): boolean {
-    return event.type === "mousedown" || event.type === "click" || event.type === "change";
-  }
 }
 
 export class BulletMarkerWidget extends WidgetType {

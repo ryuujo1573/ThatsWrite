@@ -1,10 +1,15 @@
-import { syntaxTree } from "@codemirror/language";
+import { isolateHistory } from "@codemirror/commands";
+import { syntaxTree, syntaxTreeAvailable } from "@codemirror/language";
 import type { EditorView, KeyBinding } from "@codemirror/view";
+import { preservesBlockNeighbors } from "../markdown/block-boundaries.js";
+import { documentSnapshot } from "../markdown/document-snapshot.js";
 import { resolveHighlightColor } from "../markdown/highlight-extension.js";
 import { formatCommandAnnotation } from "../state/mode-compartment.js";
-import { type HeadingLevel, type HighlightColor, isSafeUrl } from "../types.js";
+import { type HeadingLevel, type HighlightColor, isHighlightColor, isSafeUrl } from "../types.js";
+import { highlightEnabled } from "./highlight-plugin.js";
 
 function toggleInlineWrap(view: EditorView, open: string, close: string = open): boolean {
+  if (view.state.readOnly) return false;
   const { state } = view;
   const { from, to } = state.selection.main;
   const doc = state.doc;
@@ -70,9 +75,17 @@ export function toggleInlineCode(view: EditorView): boolean {
  */
 export function setHighlight(view: EditorView, color: HighlightColor | null): boolean {
   const { state } = view;
+  if (state.readOnly || !state.facet(highlightEnabled) || (color !== null && !isHighlightColor(color))) {
+    return false;
+  }
   const { from, to } = state.selection.main;
   const doc = state.doc;
-  const tree = syntaxTree(state);
+  // A grammar switch can leave the selection beyond the parsed viewport.
+  const end = Math.min(doc.length, to + 2);
+  const current = syntaxTree(state);
+  const tree = current.length >= end && syntaxTreeAvailable(state, end)
+    ? current
+    : documentSnapshot(state).tree;
 
   // Find if cursor/selection is currently inside a Highlight node
   let activeNode: { from: number; to: number; fullTo: number; currentColor: HighlightColor } | null = null;
@@ -128,6 +141,7 @@ export function setHighlight(view: EditorView, color: HighlightColor | null): bo
 }
 
 export function setHeading(view: EditorView, level: HeadingLevel): boolean {
+  if (view.state.readOnly) return false;
   const { state } = view;
   const { from } = state.selection.main;
   const line = state.doc.lineAt(from);
@@ -164,6 +178,7 @@ export function setHeading(view: EditorView, level: HeadingLevel): boolean {
 }
 
 function toggleLinePrefix(view: EditorView, prefix: string, matchPattern: RegExp): boolean {
+  if (view.state.readOnly) return false;
   const { state } = view;
   const { from, to } = state.selection.main;
   const startLine = state.doc.lineAt(from).number;
@@ -201,6 +216,7 @@ export function toggleBulletList(view: EditorView): boolean {
 }
 
 export function toggleOrderedList(view: EditorView): boolean {
+  if (view.state.readOnly) return false;
   const { state } = view;
   const { from, to } = state.selection.main;
   const startLine = state.doc.lineAt(from).number;
@@ -246,22 +262,62 @@ export function toggleBlockquote(view: EditorView): boolean {
 
 export function insertCodeBlock(view: EditorView, language = ""): boolean {
   const { state } = view;
+  if (state.readOnly || state.selection.ranges.length !== 1 || /[\r\n`]/.test(language))
+    return false;
   const { from, to } = state.selection.main;
-  const selected = state.doc.sliceString(from, to);
+  const { tree, source } = documentSnapshot(state);
+  // With side zero, resolve excludes nodes starting or ending exactly here.
+  // Whole blocks can be wrapped, but neither boundary may split one, even
+  // inside a nested paragraph or a multiline inline span.
+  for (const pos of [from, to]) {
+    const node = tree.resolve(pos);
+    if (node.name === "Document") continue;
+    if (node.name !== "Paragraph" || node.parent?.name !== "Document") return false;
+  }
+  const selected = source.slice(from, to);
   const line = state.doc.lineAt(from);
   const leadingNewline = line.from === from ? "" : "\n";
-  const block = `${leadingNewline}\`\`\`${language}\n${selected}\n\`\`\`\n`;
-  const cursorPos = from + leadingNewline.length + 3 + language.length + 1 + selected.length;
+  // Pasting an example that contains its own closing fence must not end the outer one.
+  let fenceLength = 3;
+  for (const match of selected.matchAll(/`{3,}/g)) {
+    fenceLength = Math.max(fenceLength, match[0].length + 1);
+  }
+  const fence = "`".repeat(fenceLength);
+  const block = `${leadingNewline}${fence}${language}\n${selected}\n${fence}\n`;
+  const start = from + leadingNewline.length;
+  const cursorPos = start + fence.length + language.length + 1 + selected.length;
+  const end = from + block.length - 1;
 
-  view.dispatch({
+  const tr = state.update({
     changes: { from, to, insert: block },
     selection: { anchor: cursorPos },
-    annotations: formatCommandAnnotation.of(true),
+    annotations: [formatCommandAnnotation.of(true), isolateHistory.of("full")],
   });
+  // At EOF even a boundary outside the old node can still be inside unclosed
+  // Markdown. Require the intended top-level block and its actual closing mark.
+  if (!tr.docChanged) return false;
+  const root = documentSnapshot(tr.state).tree.topNode;
+  const outer = root.childBefore(end);
+  const close = outer?.lastChild;
+  if (
+    outer?.name !== "FencedCode" ||
+    outer.from !== start ||
+    outer.to !== end ||
+    close?.name !== "CodeMark" ||
+    close.from !== cursorPos + 1 ||
+    close.to !== end
+  ) {
+    return false;
+  }
+
+  if (!preservesBlockNeighbors(tree.topNode, outer, state.selection.main)) return false;
+
+  view.dispatch(tr);
   return true;
 }
 
 export function insertHorizontalRule(view: EditorView): boolean {
+  if (view.state.readOnly) return false;
   const { state } = view;
   const { from, to } = state.selection.main;
   const line = state.doc.lineAt(from);
@@ -276,6 +332,7 @@ export function insertHorizontalRule(view: EditorView): boolean {
 }
 
 export function insertLink(view: EditorView, url: string, label?: string): boolean {
+  if (view.state.readOnly) return false;
   const trimmedUrl = url.trim();
   if (!isSafeUrl(trimmedUrl)) return false;
   const { state } = view;
@@ -293,6 +350,7 @@ export function insertLink(view: EditorView, url: string, label?: string): boole
 }
 
 export function insertImage(view: EditorView, url: string, alt = ""): boolean {
+  if (view.state.readOnly) return false;
   const trimmedUrl = url.trim();
   if (!isSafeUrl(trimmedUrl, { allowDataImage: true })) return false;
   const { state } = view;
