@@ -1,5 +1,5 @@
 import { redo, undo, undoDepth } from "@codemirror/commands";
-import { LanguageDescription, syntaxTree } from "@codemirror/language";
+import { forceParsing, LanguageDescription, syntaxTree } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createThatsWriteEditor } from "../create-editor.js";
@@ -36,21 +36,39 @@ function clipboard(writeText = vi.fn(async (_text: string) => {})) {
   return writeText;
 }
 
-it("loads the embedded language for annotated fences only when the plugin is active", async () => {
-  const source = "~~~ts{1}\nconst answer: number = 42\n~~~";
-  const pos = source.indexOf("answer") + 1;
-  await LanguageDescription.matchLanguageName(languages, "ts")!.load();
-  const editor = mount(source, { plugins: [] });
-  const { view } = editor;
-  const embedded = () => syntaxTree(view.state).resolveInner(pos).name;
-  expect(embedded()).toBe("CodeText");
-  editor.setPlugins([codeBlockPlugin()]);
-  expect(embedded()).toBe("VariableDefinition");
-  expect(view.dom.querySelector(".tw-code-emphasis")?.textContent).toContain("const answer");
-  editor.setPlugins([]);
-  expect(embedded()).toBe("CodeText");
-  expect(editor.getValue()).toBe(source);
-});
+it.each(["normal", "interrupted"])(
+  "loads the embedded language for annotated fences only when the plugin is active (%s parse)",
+  async (scenario) => {
+    const source = "~~~ts{1}\nconst answer: number = 42\n~~~";
+    const pos = source.indexOf("answer") + 1;
+    await LanguageDescription.matchLanguageName(languages, "ts")!.load();
+    const editor = mount(source, { plugins: [] });
+    const { view } = editor;
+    const embedded = () => {
+      // Loading TypeScript does not finish the new mixed Markdown tree after reconfiguration.
+      expect(forceParsing(view, source.length)).toBe(true);
+      return syntaxTree(view.state).resolveInner(pos).name;
+    };
+    expect(embedded()).toBe("CodeText");
+    if (scenario === "interrupted") {
+      // Simulate a busy host exhausting CM's initial parse slice inside the fence.
+      let now = Date.now();
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => (now += 15));
+      try {
+        editor.setPlugins([codeBlockPlugin()]);
+      } finally {
+        clock.mockRestore();
+      }
+    } else {
+      editor.setPlugins([codeBlockPlugin()]);
+    }
+    expect(embedded()).toBe("VariableDefinition");
+    expect(view.dom.querySelector(".tw-code-emphasis")?.textContent).toContain("const answer");
+    editor.setPlugins([]);
+    expect(embedded()).toBe("CodeText");
+    expect(editor.getValue()).toBe(source);
+  },
+);
 
 function copyButton(editor: ThatsWriteEditorInstance) {
   const buttons = editor.view.dom.querySelectorAll<HTMLButtonElement>("button.tw-code-copy");

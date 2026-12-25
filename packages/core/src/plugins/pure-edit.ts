@@ -1,6 +1,8 @@
+import { isolateHistory } from "@codemirror/commands";
 import { syntaxTree, syntaxTreeAvailable } from "@codemirror/language";
 import { EditorState, type Extension, type Transaction } from "@codemirror/state";
-import type { SyntaxNode, Tree } from "@lezer/common";
+import { type EditorView, ViewPlugin } from "@codemirror/view";
+import { IterMode, type Tree } from "@lezer/common";
 import {
   editorModeField,
   externalValueAnnotation,
@@ -27,31 +29,57 @@ const CORE_ESCAPE_RULES: readonly MinimalEscapeRule[] = [
   },
 ];
 
-interface ResolvedWrapper {
-  node: SyntaxNode;
+interface Removal {
   from: number;
   to: number;
-  fullTo: number;
-  innerFrom: number;
-  innerTo: number;
 }
 
-function resolveWrapper(
+// Add only the paired delimiters to the original deletion. All offsets stay in
+// the start document, so CodeMirror maps selections and effects exactly once.
+function removeBrokenMarkers(
   state: EditorState,
-  node: SyntaxNode,
+  tree: Tree,
   wrappers: readonly InlineWrapperSpec[],
-): ResolvedWrapper | null {
-  const spec = wrappers.find((w) => w.nodeName === node.name);
-  if (!spec) return null;
-  const extraTrailing = spec.getExtraTrailingLength?.(state, node.to) ?? 0;
-  return {
-    node,
-    from: node.from,
-    to: node.to,
-    fullTo: node.to + extraTrailing,
-    innerFrom: node.from + spec.openLen,
-    innerTo: node.to - spec.closeLen,
-  };
+  from: number,
+  to: number,
+  removals: Removal[],
+) {
+  // Highlight attributes are siblings following the closing delimiter.
+  // Allow the same lookaround as the plugin, even when deleting the last brace.
+  const trailingLength = 20;
+  tree.iterate({
+    from: Math.max(0, from - trailingLength),
+    to,
+    mode: IterMode.IgnoreMounts,
+    enter(node) {
+      if (node.name === "FencedCode" || node.name === "CodeBlock") return false;
+      // A large selection can contain entire paragraphs with no surviving marks.
+      if (node.from >= from && node.to + trailingLength <= to) return false;
+    },
+    leave(node) {
+      const spec = wrappers.find((w) => w.nodeName === node.name);
+      if (!spec || node.from >= to) return;
+      const fullTo = node.to + (spec.getExtraTrailingLength?.(state, node.to) ?? 0);
+      if (fullTo <= from || (from <= node.from && to >= fullTo)) return;
+
+      // Code spans may use more than one backtick at either end.
+      const code = node.name === "InlineCode" ? node.node : null;
+      const innerFrom = code?.firstChild?.to ?? node.from + spec.openLen;
+      const innerTo = code?.lastChild?.from ?? node.to - spec.closeLen;
+      if (innerTo < innerFrom) return;
+
+      // Visit children first so deleting the last nested span also empties
+      // any enclosing wrapper. Merely ending at innerTo keeps its formatting.
+      if (from <= innerFrom && to >= innerTo) {
+        from = Math.min(from, node.from);
+        to = Math.max(to, fullTo);
+      } else if (from >= innerFrom && to <= innerTo) {
+        return;
+      }
+
+      removals.push({ from: node.from, to: innerFrom }, { from: innerTo, to: fullTo });
+    },
+  });
 }
 
 // A grammar switch can leave the caret far beyond the new parser's initial
@@ -112,7 +140,15 @@ export function createPureEditExtension(plugins: readonly ThatsWritePlugin[] = [
     ...plugins.flatMap((p) => p.pureEditEscapeRules ?? []),
   ];
 
-  return EditorState.transactionFilter.of((tr: Transaction) => {
+  // A DOM change may arrive as plain input.type before the IME has made
+  // its first change. Consult CM's live composition flag for that view only.
+  const views = new Set<EditorView>();
+  const trackViews = ViewPlugin.define((view) => {
+    views.add(view);
+    return { destroy: () => views.delete(view) };
+  });
+
+  const filter = EditorState.transactionFilter.of((tr: Transaction) => {
     if (!tr.docChanged) return tr;
     if (tr.startState.field(editorModeField) !== "pure") return tr;
     if (tr.annotation(formatCommandAnnotation) || tr.annotation(externalValueAnnotation)) {
@@ -125,125 +161,58 @@ export function createPureEditExtension(plugins: readonly ThatsWritePlugin[] = [
     }
 
     const prevState = tr.startState;
+    for (const view of views) {
+      if (view.state === prevState && view.compositionStarted) return tr;
+    }
 
-    // ── 1 & 2 & 3: Delete / Cut / Replace Healing ───────────────────────
+    // Mobile DOM deletions may be reported as input.type. A replacement or
+    // composition must never trigger cleanup of the surrounding Markdown.
+    const typed = tr.isUserEvent("input.type");
     if (
       tr.isUserEvent("delete.backward") ||
       tr.isUserEvent("delete.forward") ||
       tr.isUserEvent("delete.selection") ||
-      tr.isUserEvent("delete.cut")
+      tr.isUserEvent("delete.cut") ||
+      (typed && tr.changes.newLength < tr.changes.length)
     ) {
       const tree = treeForEdit(tr);
       if (!tree) return tr;
       const sel = prevState.selection.main;
-
-      // 1) Block-start Backspace: cursor right after `# `, `> `, `- `, `1. `, `- [ ] `
-      if (sel.empty && tr.isUserEvent("delete.backward") && !isInsideCode(tree, sel.from)) {
-        const line = prevState.doc.lineAt(sel.from);
-        const match = BLOCK_PREFIX_RE.exec(line.text);
-        if (match && match[0]) {
-          const prefixEnd = line.from + match[0].length;
-          if (sel.from === prefixEnd) {
-            return {
-              changes: { from: line.from, to: prefixEnd, insert: "" },
-              selection: { anchor: line.from },
-              annotations: formatCommandAnnotation.of(true),
-            };
+      const removals: Removal[] = [];
+      let hasInsertion = false;
+      tr.changes.iterChangedRanges((from, to, newFrom, newTo) => {
+        if (newFrom !== newTo) {
+          hasInsertion = true;
+          return;
+        }
+        if (from === to) return;
+        if (sel.empty && to === sel.from && (typed || tr.isUserEvent("delete.backward"))) {
+          const line = prevState.doc.lineAt(to);
+          const prefix = BLOCK_PREFIX_RE.exec(line.text)?.[0];
+          if (
+            prefix &&
+            from >= line.from &&
+            line.from + prefix.length === to &&
+            !isInsideCode(tree, to)
+          ) {
+            removals.push({ from: line.from, to });
+            return;
           }
         }
-      }
-
-      // 2 & 3) Empty-inline cleanup & cross-boundary selection healing
-      let healed: { from: number; to: number; insert: string; cursor: number } | null = null;
-
-      tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-        if (healed || inserted.length > 0) return;
-
-        let replaceFrom = fromA;
-        let replaceTo = toA;
-        let prefix = "";
-        let suffix = "";
-        let touched = false;
-
-        tree.iterate({
-          from: Math.max(0, fromA - 4),
-          to: Math.min(prevState.doc.length, toA + 16),
-          enter(nodeRef) {
-            const w = resolveWrapper(prevState, nodeRef.node, inlineWrappers);
-            if (!w) return;
-
-            // Skip wrappers completely outside the deletion range
-            if (w.fullTo <= fromA || w.from >= toA) return;
-
-            // Case A: Deletion empties the inner content completely
-            if (fromA <= w.innerFrom && toA >= w.innerTo && w.innerTo >= w.innerFrom) {
-              let targetFrom = w.from;
-              let targetTo = w.fullTo;
-
-              // Walk up nested inline wrappers (e.g. `***a***`) if removing this child empties them too
-              let parent = w.node.parent;
-              while (parent) {
-                const pw = resolveWrapper(prevState, parent, inlineWrappers);
-                if (!pw) break;
-                if (targetFrom <= pw.innerFrom && targetTo >= pw.innerTo) {
-                  targetFrom = pw.from;
-                  targetTo = pw.fullTo;
-                  parent = parent.parent;
-                } else {
-                  break;
-                }
-              }
-
-              replaceFrom = Math.min(replaceFrom, targetFrom);
-              replaceTo = Math.max(replaceTo, targetTo);
-              touched = true;
-              return false;
-            }
-
-            // Case B: Deletion clips only the opening marker (starts before innerFrom, ends inside inner)
-            const clipsOpen = fromA < w.innerFrom && toA > w.from && toA < w.innerTo;
-            if (clipsOpen) {
-              suffix = prevState.doc.sliceString(toA, w.innerTo);
-              replaceFrom = Math.min(replaceFrom, w.from);
-              replaceTo = Math.max(replaceTo, w.fullTo);
-              touched = true;
-              return false;
-            }
-
-            // Case C: Deletion clips only the closing marker (starts inside inner, ends at/past close marker)
-            const clipsClose = fromA > w.innerFrom && fromA < w.fullTo && toA >= w.innerTo;
-            if (clipsClose) {
-              prefix = prevState.doc.sliceString(w.innerFrom, fromA);
-              replaceFrom = Math.min(replaceFrom, w.from);
-              replaceTo = Math.max(replaceTo, w.fullTo);
-              touched = true;
-              return false;
-            }
-          },
-        });
-
-        if (touched) {
-          healed = {
-            from: replaceFrom,
-            to: replaceTo,
-            insert: `${prefix}${suffix}`,
-            cursor: replaceFrom + prefix.length,
-          };
-        }
+        removeBrokenMarkers(prevState, tree, inlineWrappers, from, to, removals);
       });
-
-      if (healed) {
-        const result = healed as { from: number; to: number; insert: string; cursor: number };
-        return {
-          changes: { from: result.from, to: result.to, insert: result.insert },
-          selection: { anchor: result.cursor },
-          annotations: formatCommandAnnotation.of(true),
-        };
-      }
+      if (!removals.length || (typed && hasInsertion)) return tr;
+      return [
+        tr,
+        {
+          changes: removals,
+          annotations: [formatCommandAnnotation.of(true), isolateHistory.of("full")],
+        },
+      ];
     }
 
     // ── 4: Minimal Escaping on Manual Typing (never on paste / code) ────
-    if (tr.isUserEvent("input.type")) {
+    if (typed) {
       const tree = treeForEdit(tr);
       if (!tree) return tr;
       let escapeEdit: {
@@ -324,4 +293,5 @@ export function createPureEditExtension(plugins: readonly ThatsWritePlugin[] = [
 
     return tr;
   });
+  return [trackViews, filter];
 }
