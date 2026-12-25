@@ -9,7 +9,7 @@ import {
   type ThatsWritePlugin,
 } from "@thatswrite/core";
 import { Info } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { DEFAULT_MODE_STORAGE_KEY, useModeStorage } from "../hooks/use-mode-storage.js";
 import { Toolbar } from "./Toolbar.js";
 
@@ -90,16 +90,15 @@ export function ThatsWriteEditor({
     onModeChange,
   });
 
-  // Stable key representing enabled plugin set so toggling plugins cleanly re-initializes the editor
-  const pluginKey = (plugins ?? []).map((p) => p.name).join("\0");
   const showHighlight = hasPlugin(plugins, HIGHLIGHT_PLUGIN_NAME);
 
   // Keep latest values in refs so callbacks/props stay fresh without unwanted re-mounts
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
-  const setActiveModeRef = useRef(setActiveMode);
-  setActiveModeRef.current = setActiveMode;
+  // Popovers read CM state. Prop updates can change available commands or
+  // document content after render without changing formatting.
+  const [, refreshToolbar] = useReducer((n: number) => n + 1, 0);
 
   const latestValueRef = useRef(value ?? defaultValue);
   if (value !== undefined) {
@@ -125,23 +124,17 @@ export function ThatsWriteEditor({
     const parent = containerRef.current;
     if (!parent) return;
 
-    const currentDoc = instanceRef.current?.getValue() ?? latestValueRef.current;
-    const prevSelection = instanceRef.current?.view.state.selection.main;
-
     const instance = createThatsWriteEditor({
       parent,
-      initialValue: currentDoc,
+      initialValue: latestValueRef.current,
       initialMode: latestModeRef.current,
       readOnly: latestReadOnlyRef.current,
       placeholder: latestPlaceholderRef.current,
       ariaLabel: latestAriaLabelRef.current,
-      plugins: latestPluginsRef.current ? [...latestPluginsRef.current] : [],
+      plugins: latestPluginsRef.current,
       onChange(markdown) {
         latestValueRef.current = markdown;
         onChangeRef.current?.(markdown);
-      },
-      onModeChange(nextMode) {
-        setActiveModeRef.current(nextMode);
       },
       onFormatStateChange(nextState) {
         setFormatState(nextState);
@@ -150,16 +143,6 @@ export function ThatsWriteEditor({
         setHasFocused(true);
       },
     });
-
-    if (prevSelection) {
-      const docLen = instance.view.state.doc.length;
-      instance.view.dispatch({
-        selection: {
-          anchor: Math.min(prevSelection.anchor, docLen),
-          head: Math.min(prevSelection.head, docLen),
-        },
-      });
-    }
 
     instanceRef.current = instance;
     setEditorView(instance.view);
@@ -170,7 +153,15 @@ export function ThatsWriteEditor({
       instanceRef.current = null;
       setEditorView(null);
     };
-  }, [pluginKey]);
+  }, []);
+
+  useEffect(() => {
+    const instance = instanceRef.current;
+    if (!instance) return;
+    const before = instance.view.state;
+    instance.setPlugins(plugins ?? []);
+    if (instance.view.state !== before) refreshToolbar();
+  }, [plugins]);
 
   // Sync controlled `value`
   useEffect(() => {
@@ -179,6 +170,7 @@ export function ThatsWriteEditor({
     if (!instance) return;
     if (instance.getValue() !== value) {
       instance.setValue(value);
+      refreshToolbar();
     }
   }, [value]);
 
@@ -206,7 +198,6 @@ export function ThatsWriteEditor({
   const handleModeSelect = useCallback(
     (nextMode: EditorMode) => {
       setActiveMode(nextMode);
-      instanceRef.current?.setMode(nextMode);
       instanceRef.current?.focus();
     },
     [setActiveMode],
@@ -221,10 +212,15 @@ export function ThatsWriteEditor({
   const rootClassName = className ? `tw-editor ${className}` : "tw-editor";
 
   return (
-    <div className={rootClassName} data-mode={activeMode} data-readonly={readOnly ? "true" : "false"}>
+    <div
+      className={rootClassName}
+      data-mode={activeMode}
+      data-readonly={readOnly ? "true" : "false"}
+    >
       {showToolbar ? (
         <Toolbar
           editorView={editorView}
+          plugins={plugins}
           formatState={formatState}
           mode={activeMode}
           readOnly={readOnly}
@@ -239,11 +235,7 @@ export function ThatsWriteEditor({
             <Info size={14} aria-hidden="true" />
             <span>可在此切换编辑模式：纯编辑 / 实时预览 / 源代码</span>
           </span>
-          <button
-            type="button"
-            className="tw-mode-hint-dismiss"
-            onClick={handleDismissHint}
-          >
+          <button type="button" className="tw-mode-hint-dismiss" onClick={handleDismissHint}>
             知道了
           </button>
         </div>

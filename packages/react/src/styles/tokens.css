@@ -61,6 +61,8 @@
     --tw-quote-bg: oklch(0.975 0.006 255);
     --tw-code-bg: oklch(0.95 0.008 255);
     --tw-code-text: oklch(0.44 0.14 15);
+    --tw-code-keyword: oklch(0.45 0.16 295);
+    --tw-code-string: oklch(0.43 0.1 165);
     --tw-codeblock-bg: oklch(0.965 0.006 255);
 
     /* ── 7-Color Highlighter Tokens (Light) ────────────────────────────── */
@@ -135,6 +137,8 @@
     --tw-quote-bg: oklch(0.22 0.014 258);
     --tw-code-bg: oklch(0.27 0.015 258);
     --tw-code-text: oklch(0.82 0.12 20);
+    --tw-code-keyword: oklch(0.8 0.12 295);
+    --tw-code-string: oklch(0.82 0.11 165);
     --tw-codeblock-bg: oklch(0.16 0.012 258);
 
     /* ── 7-Color Highlighter Tokens (Dark) ─────────────────────────────── */

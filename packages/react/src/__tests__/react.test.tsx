@@ -1,6 +1,6 @@
-import { act, type ReactNode } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { mount } from "./test-dom.js";
 import {
   cjkEmphasisPlugin,
   DEFAULT_HINT_STORAGE_KEY,
@@ -12,55 +12,27 @@ import {
   treeBlockPlugin,
 } from "../index.js";
 
-// Enable React 19 act environment for jsdom tests
-(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-interface MountedApp {
-  container: HTMLDivElement;
-  rerender: (node: ReactNode) => void;
-  unmount: () => void;
-}
-
-const mountedApps: MountedApp[] = [];
-
-function mount(node: ReactNode): MountedApp {
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  let root: Root | null = null;
-  act(() => {
-    root = createRoot(container);
-    root.render(node);
+describe("ThatsWriteEditor", () => {
+  it("reconfigures the same CodeMirror DOM when changing plugins without replacing uncontrolled edits", () => {
+    const onChange = vi.fn();
+    const editor = (enabled: boolean) => (
+      <ThatsWriteEditor defaultValue="- [ ] ==test==" onChange={onChange}
+        plugins={enabled ? [highlightPlugin()] : []} />
+    );
+    const { container, rerender } = mount(editor(false));
+    const original = container.querySelector(".cm-content");
+    act(() => container.querySelector<HTMLInputElement>(".tw-task-checkbox")!.click());
+    expect(onChange).toHaveBeenLastCalledWith("- [x] ==test==");
+    rerender(editor(true));
+    expect(container.querySelector(".cm-content")).toBe(original);
+    expect(container.querySelector(".tw-highlight")?.textContent).toBe("test");
+    rerender(editor(false));
+    expect(container.querySelector(".cm-content")).toBe(original);
+    expect(container.querySelector<HTMLInputElement>(".tw-task-checkbox")!.checked).toBe(true);
+    expect(original?.textContent).toContain("==test==");
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 
-  const app: MountedApp = {
-    container,
-    rerender(nextNode: ReactNode) {
-      act(() => {
-        root?.render(nextNode);
-      });
-    },
-    unmount() {
-      act(() => {
-        root?.unmount();
-      });
-      container.remove();
-    },
-  };
-  mountedApps.push(app);
-  return app;
-}
-
-beforeEach(() => {
-  window.localStorage.clear();
-});
-
-afterEach(() => {
-  while (mountedApps.length > 0) {
-    mountedApps.pop()?.unmount();
-  }
-});
-
-describe("ThatsWriteEditor", () => {
   it("defaults to pure mode and synchronizes mode across instances via storage + custom event", () => {
     const key = "thatswrite:test-sync-mode";
     const { container } = mount(

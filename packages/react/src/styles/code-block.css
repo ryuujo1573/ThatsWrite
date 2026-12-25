@@ -1,0 +1,79 @@
+@layer thatswrite.editor {
+  .tw-code-block {
+    margin-block-end: var(--tw-space-3);
+    background: var(--tw-codeblock-bg);
+    border-radius: var(--tw-radius-md);
+  }
+
+  .tw-code-block > .tw-code-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--tw-space-2);
+    padding: var(--tw-space-1) var(--tw-space-3);
+    border-bottom: 1px solid var(--tw-border-subtle);
+    color: var(--tw-text-secondary);
+    font-family: var(--tw-font-mono);
+    font-size: var(--tw-font-size-xs);
+  }
+
+  .tw-code-header > span {
+    overflow-wrap: anywhere;
+  }
+
+  .tw-view .tw-code-block > pre {
+    margin: 0;
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+  }
+
+  .tw-code-copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    min-block-size: var(--tw-space-6);
+    min-inline-size: calc(4em + var(--tw-space-6));
+    padding-inline: var(--tw-space-2);
+    border: 1px solid var(--tw-border-default);
+    border-radius: var(--tw-radius-sm);
+    background: var(--tw-surface-elevated);
+    color: var(--tw-text-secondary);
+    font-family: var(--tw-font-sans);
+    font-size: var(--tw-font-size-xs);
+    line-height: 1.5;
+    white-space: nowrap;
+    user-select: none;
+    cursor: pointer;
+  }
+
+  .cm-line .tw-code-copy {
+    margin-inline-start: var(--tw-space-3);
+    vertical-align: middle;
+  }
+
+  .tw-code-copy:hover {
+    background: var(--tw-surface-hover);
+    color: var(--tw-text-strong);
+  }
+
+  .tw-code-copy:focus-visible {
+    outline: 2px solid var(--tw-accent);
+    outline-offset: var(--tw-space-1);
+  }
+
+  /* Keep CM's line background rule and syntax token colors intact. */
+  .cm-line.tw-code-emphasis {
+    --tw-codeblock-bg: var(--tw-accent-soft);
+    box-shadow: inset var(--tw-space-1) 0 var(--tw-accent);
+  }
+
+  .tw-code-block code > .tw-code-emphasis {
+    display: inline-block;
+    vertical-align: top;
+    min-inline-size: 100%;
+    min-block-size: 1lh;
+    background: var(--tw-accent-soft);
+    box-shadow: calc(-1 * var(--tw-space-1)) 0 var(--tw-accent);
+  }
+}

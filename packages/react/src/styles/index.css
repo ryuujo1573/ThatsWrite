@@ -1,5 +1,12 @@
 @import "./layers.css";
 @import "./tokens.css";
+@import "./callout.css";
+@import "./code-block.css";
+@import "./focus.css";
+@import "./math-block.css";
+@import "./plugin-tools.css";
+@import "./table-editing.css";
+@import "./writing-stats.css";
 
 @layer thatswrite.base {
   .tw-editor,
@@ -55,13 +62,27 @@
     min-height: 44px;
   }
 
+  .tw-format-strip {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .tw-format-strip .tw-toolbar-scroll {
+    color: var(--tw-accent-text);
+    background-color: var(--tw-surface-hover);
+  }
+
   .tw-toolbar-controls {
     display: flex;
+    flex: 1 1 auto;
     flex-wrap: nowrap;
     align-items: center;
     gap: var(--tw-space-1);
     min-width: 0;
     overflow-x: auto;
+    overscroll-behavior-inline: contain;
     scrollbar-width: none;
   }
 
@@ -231,9 +252,24 @@
   }
 
   /* Narrow container: collapse mode labels to icons only so toolbar stays single-row */
-  @container tw-toolbar (max-width: 720px) {
+  @container tw-toolbar (max-width: 848px) {
+    .tw-mode-btn[aria-pressed="false"] .tw-mode-label {
+      display: none;
+    }
+  }
+
+  @container tw-toolbar (max-width: 732px) {
+    .tw-toolbar-sep {
+      margin-inline: 0;
+    }
+
+    .tw-toolbar-group {
+      gap: 0;
+    }
+
     .tw-mode-btn {
-      padding: 0 6px;
+      padding: 0 var(--tw-space-1);
+      min-width: 28px;
     }
 
     .tw-mode-label {
@@ -288,6 +324,9 @@
 
   /* ── React Aria Popovers ─────────────────────────────────────────────── */
   .tw-popover {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
     background-color: var(--tw-surface-elevated);
     border: 1px solid var(--tw-border-default);
     border-radius: var(--tw-radius-md);
@@ -299,6 +338,10 @@
   }
 
   .tw-popover-dialog {
+    box-sizing: border-box;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     outline: none;
     padding: var(--tw-space-3);
   }
@@ -392,7 +435,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--tw-space-2);
-    width: 280px;
+    width: min(280px, calc(100vw - 56px));
   }
 
   .tw-form-field {
@@ -572,6 +615,13 @@
     margin-bottom: var(--tw-space-1);
   }
 
+  .tw-view ul {
+    list-style-type: disc;
+  }
+  .tw-view ol {
+    list-style-type: decimal;
+  }
+
   .tw-view .tw-view-task-item {
     list-style: none;
     margin-left: calc(-1 * var(--tw-space-5));
@@ -580,7 +630,7 @@
     gap: var(--tw-space-2);
   }
 
-  .tw-view .tw-view-task-done {
+  .tw-view .tw-view-task-done > div > span {
     color: var(--tw-text-muted);
     text-decoration: line-through;
   }

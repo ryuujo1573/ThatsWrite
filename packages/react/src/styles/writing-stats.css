@@ -1,0 +1,24 @@
+@layer thatswrite.components {
+  .tw-writing-stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--tw-space-1) var(--tw-space-4);
+    padding: var(--tw-space-2) var(--tw-space-4);
+    color: var(--tw-text-secondary);
+    background-color: var(--tw-surface-toolbar);
+    font-family: var(--tw-font-sans);
+    font-size: var(--tw-font-size-xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .tw-writing-stats > span:empty {
+    display: none;
+  }
+
+  .tw-writing-stats > span + span {
+    color: var(--tw-accent-text);
+  }
+}

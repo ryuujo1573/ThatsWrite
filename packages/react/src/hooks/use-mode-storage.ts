@@ -54,9 +54,8 @@ export function useModeStorage(
     onModeChange,
   } = options;
 
-  const [uncontrolledMode, setUncontrolledMode] = useState<EditorMode>(() =>
-    controlledMode ?? readStoredMode(storageKey, defaultMode),
-  );
+  // Render the same initial mode on the server and the hydrating client.
+  const [uncontrolledMode, setUncontrolledMode] = useState<EditorMode>(defaultMode);
 
   // Re-read if storageKey changes
   useEffect(() => {
@@ -98,9 +97,11 @@ export function useModeStorage(
   const setMode = useCallback(
     (nextMode: EditorMode) => {
       if (!isValidMode(nextMode)) return;
-      if (controlledMode === undefined) {
-        setUncontrolledMode(nextMode);
+      if (controlledMode !== undefined) {
+        onModeChange?.(nextMode);
+        return;
       }
+      setUncontrolledMode(nextMode);
       writeStoredMode(storageKey, nextMode);
       if (typeof window !== "undefined") {
         window.dispatchEvent(

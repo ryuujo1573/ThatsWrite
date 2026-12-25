@@ -1,6 +1,6 @@
 import { HIGHLIGHT_COLORS, type HighlightColor } from "@thatswrite/core";
 import { Eraser, Highlighter } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button, Dialog, DialogTrigger, Popover } from "react-aria-components";
 
 const HIGHLIGHT_LABELS: Record<HighlightColor, string> = {
@@ -16,6 +16,7 @@ const HIGHLIGHT_LABELS: Record<HighlightColor, string> = {
 export interface HighlightPopoverProps {
   activeColor: HighlightColor | null;
   disabled?: boolean;
+  editorTarget?: HTMLElement;
   onSelectColor: (color: HighlightColor | null) => void;
 }
 
@@ -25,17 +26,23 @@ export interface HighlightPopoverProps {
 export function HighlightPopover({
   activeColor,
   disabled = false,
+  editorTarget,
   onSelectColor,
 }: HighlightPopoverProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const returnFocus = useRef<HTMLElement | null>(null);
 
   const handleChoose = (color: HighlightColor | null) => {
     onSelectColor(color);
+    returnFocus.current = editorTarget ?? null;
     setIsOpen(false);
   };
 
   return (
-    <DialogTrigger isOpen={isOpen} onOpenChange={setIsOpen}>
+    <DialogTrigger isOpen={isOpen} onOpenChange={(open) => {
+      returnFocus.current = null;
+      setIsOpen(open);
+    }}>
       <Button
         aria-label="荧光笔高亮"
         className="tw-toolbar-btn tw-toolbar-btn-hl"
@@ -49,7 +56,7 @@ export function HighlightPopover({
           aria-hidden="true"
         />
       </Button>
-      <Popover className="tw-popover" placement="bottom start" offset={6}>
+      <Popover className="tw-popover" placement="bottom start" offset={8} restoreFocus={returnFocus}>
         <Dialog className="tw-popover-dialog" aria-label="选择荧光笔颜色">
           <p className="tw-popover-title">七色荧光笔</p>
           <div className="tw-hl-grid" role="group" aria-label="高亮颜色列表">

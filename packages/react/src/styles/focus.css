@@ -1,0 +1,22 @@
+@layer thatswrite.editor {
+  .cm-editor.cm-focused .cm-line.tw-focus-line {
+    position: relative;
+    background-image: linear-gradient(var(--tw-active-node-bg), var(--tw-active-node-bg));
+  }
+
+  /* Use the existing content gutter so focus never shifts text or the IME caret. */
+  .cm-editor.cm-focused .cm-line.tw-focus-line::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: calc(-1 * var(--tw-space-3));
+    border-inline-start: var(--tw-space-1) solid var(--tw-accent);
+    pointer-events: none;
+  }
+
+  @media (forced-colors: active) {
+    .cm-editor.cm-focused .cm-line.tw-focus-line::before {
+      border-inline-start-color: Highlight;
+    }
+  }
+}

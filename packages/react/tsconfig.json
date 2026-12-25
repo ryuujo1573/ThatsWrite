@@ -1,7 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "rootDir": "src"
+    "rootDir": "../..",
+    "paths": {
+      "@thatswrite/core": ["../core/src/index.ts"]
+    }
   },
   "include": ["src"]
 }

@@ -4,6 +4,9 @@ import {
   type HeadingLevel,
   type HighlightColor,
   type ThatsWriteEditorInstance,
+  type ThatsWritePlugin,
+  OUTLINE_PLUGIN_NAME,
+  hasPlugin,
   insertCodeBlock,
   insertHorizontalRule,
   insertImage,
@@ -23,6 +26,8 @@ import {
 type EditorView = ThatsWriteEditorInstance["view"];
 import {
   Bold,
+  ChevronLeft,
+  ChevronRight,
   Code,
   FileCode2,
   Italic,
@@ -33,13 +38,16 @@ import {
   Quote,
   Strikethrough,
 } from "lucide-react";
-import type { MouseEvent } from "react";
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { HighlightPopover } from "./HighlightPopover.js";
 import { LinkImagePopover } from "./LinkImagePopover.js";
 import { ModeSwitcher } from "./ModeSwitcher.js";
+import { OutlinePopover } from "./OutlinePopover.js";
+import { PluginTools } from "./PluginTools.js";
 
 export interface ToolbarProps {
   editorView: EditorView | null;
+  plugins?: readonly ThatsWritePlugin[];
   formatState: FormatState;
   mode: EditorMode;
   readOnly?: boolean;
@@ -47,11 +55,62 @@ export interface ToolbarProps {
   onModeChange: (mode: EditorMode) => void;
 }
 
+/** Preserve a single row while making off-screen controls reachable without a trackpad. */
+function FormatStrip({ children }: { children: ReactNode }) {
+  const strip = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  const [atEnd, setAtEnd] = useState(false);
+  useEffect(() => {
+    const node = strip.current;
+    const area = node?.parentElement;
+    if (!node || !area || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      // Compare against the full area, including the space taken by the arrow itself.
+      setOverflow(node.scrollWidth > area.clientWidth + 1);
+      setAtEnd(node.scrollLeft + node.clientWidth >= node.scrollWidth - 1);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    observer.observe(node);
+    for (const child of node.children) observer.observe(child);
+    node.addEventListener("scroll", measure);
+    measure();
+    return () => {
+      observer.disconnect();
+      node.removeEventListener("scroll", measure);
+    };
+  }, []);
+
+  const label = atEnd ? "返回排版工具开头" : "显示更多排版工具";
+  return (
+    <div className="tw-format-strip">
+      <div ref={strip} className="tw-toolbar-controls">{children}</div>
+      {overflow && (
+        <button
+          className="tw-toolbar-btn tw-toolbar-scroll"
+          type="button"
+          aria-label={label}
+          title={label}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            const node = strip.current;
+            if (!node) return;
+            node.scrollLeft = atEnd ? 0 : node.scrollLeft + Math.max(32, node.clientWidth - 28);
+          }}
+        >
+          {atEnd ? <ChevronLeft size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
+        </button>
+      )}
+    </div>
+  );
+}
+
 /**
  * Single-row accessible formatting toolbar with right-aligned ModeSwitcher.
  */
 export function Toolbar({
   editorView,
+  plugins,
   formatState,
   mode,
   readOnly = false,
@@ -91,7 +150,10 @@ export function Toolbar({
 
   return (
     <div className="tw-toolbar" role="toolbar" aria-label="编辑工具栏">
-      <div className="tw-toolbar-controls">
+      {hasPlugin(plugins, OUTLINE_PLUGIN_NAME) && (
+        <OutlinePopover view={editorView} readOnly={readOnly} />
+      )}
+      <FormatStrip>
         <div className="tw-toolbar-group" role="group" aria-label="段落与标题">
           <select
             aria-label="标题级别"
@@ -160,6 +222,7 @@ export function Toolbar({
           </button>
           {showHighlight ? (
             <HighlightPopover
+              editorTarget={editorView?.contentDOM}
               activeColor={formatState.highlight}
               disabled={disabled}
               onSelectColor={handleHighlight}
@@ -248,18 +311,21 @@ export function Toolbar({
         <div className="tw-toolbar-group" role="group" aria-label="插入媒体">
           <LinkImagePopover
             kind="link"
+            editorTarget={editorView?.contentDOM}
             active={formatState.link}
             disabled={disabled}
             onSubmit={handleInsertLink}
           />
           <LinkImagePopover
             kind="image"
+            editorTarget={editorView?.contentDOM}
             disabled={disabled}
             onSubmit={handleInsertImage}
           />
         </div>
-      </div>
+      </FormatStrip>
 
+      <PluginTools view={editorView} plugins={plugins} readOnly={readOnly} />
       <ModeSwitcher mode={mode} onChange={onModeChange} />
     </div>
   );

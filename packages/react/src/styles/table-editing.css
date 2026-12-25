@@ -1,0 +1,106 @@
+@layer thatswrite.editor {
+  .tw-table-preview {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--tw-space-1);
+    padding-block: var(--tw-space-2);
+    white-space: normal;
+    font-family: var(--tw-font-sans);
+    font-size: var(--tw-font-size-sm);
+    color: var(--tw-text-primary);
+  }
+
+  .tw-table-scroll {
+    overflow-x: auto;
+  }
+
+  .tw-table-preview table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .tw-table-preview :is(th, td) {
+    min-inline-size: var(--tw-space-8);
+    padding: var(--tw-space-2) var(--tw-space-3);
+    border: 1px solid var(--tw-border-subtle);
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+
+  .tw-table-preview th {
+    background-color: var(--tw-surface-toolbar);
+    font-weight: 600;
+    color: var(--tw-text-strong);
+  }
+
+  .tw-table-preview [data-align="center"] {
+    text-align: center;
+  }
+
+  .tw-table-preview [data-align="right"] {
+    text-align: right;
+  }
+
+  .tw-table-preview strong {
+    font-weight: 650;
+    color: var(--tw-text-strong);
+  }
+
+  .tw-table-preview em {
+    font-style: italic;
+  }
+
+  .tw-table-preview del {
+    color: var(--tw-text-muted);
+    text-decoration: line-through;
+  }
+
+  .tw-table-preview code {
+    padding-inline: var(--tw-space-1);
+    border-radius: var(--tw-radius-sm);
+    background-color: var(--tw-code-bg);
+    color: var(--tw-code-text);
+    font-family: var(--tw-font-mono);
+    white-space: pre-wrap;
+  }
+
+  .tw-table-preview:has(.tw-table-edit) :is(th, td):hover {
+    background-color: var(--tw-surface-hover);
+    cursor: text;
+  }
+
+  .tw-table-edit {
+    justify-self: end;
+    min-block-size: var(--tw-space-6);
+    padding-inline: var(--tw-space-2);
+    border: 1px solid var(--tw-border-default);
+    border-radius: var(--tw-radius-sm);
+    background-color: var(--tw-surface);
+    color: var(--tw-text-secondary);
+    font-family: inherit;
+    font-size: var(--tw-font-size-xs);
+    cursor: pointer;
+  }
+
+  .tw-table-edit:hover {
+    background-color: var(--tw-surface-hover);
+    color: var(--tw-text-strong);
+  }
+
+  .tw-table-edit:focus-visible {
+    outline: 2px solid var(--tw-accent);
+    outline-offset: var(--tw-space-1);
+  }
+
+  .cm-editor.cm-focused .tw-table-active-cell {
+    background-color: var(--tw-active-node-bg);
+    box-shadow: inset 0 -1px var(--tw-accent);
+    border-radius: var(--tw-space-1);
+  }
+
+  @media (forced-colors: active) {
+    .cm-editor.cm-focused .tw-table-active-cell {
+      outline: 1px solid Highlight;
+    }
+  }
+}

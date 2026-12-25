@@ -1,6 +1,6 @@
 import { isSafeUrl } from "@thatswrite/core";
 import { Image, Link2 } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { Button, Dialog, DialogTrigger, Popover } from "react-aria-components";
 
 export interface LinkImageSubmitPayload {
@@ -12,6 +12,7 @@ export interface LinkImagePopoverProps {
   kind: "link" | "image";
   active?: boolean;
   disabled?: boolean;
+  editorTarget?: HTMLElement;
   onSubmit: (payload: LinkImageSubmitPayload) => void;
 }
 
@@ -22,9 +23,11 @@ export function LinkImagePopover({
   kind,
   active = false,
   disabled = false,
+  editorTarget,
   onSubmit,
 }: LinkImagePopoverProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const [url, setUrl] = useState("");
   const [label, setLabel] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -36,6 +39,7 @@ export function LinkImagePopover({
   const title = isImage ? "插入图片" : "插入链接";
 
   const handleOpenChange = (open: boolean) => {
+    returnFocus.current = null;
     setIsOpen(open);
     if (!open) {
       setError(null);
@@ -44,6 +48,7 @@ export function LinkImagePopover({
 
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    event.stopPropagation();
     const trimmedUrl = url.trim();
     if (!trimmedUrl) {
       setError(isImage ? "请输入图片地址" : "请输入链接地址");
@@ -59,6 +64,7 @@ export function LinkImagePopover({
     }
 
     onSubmit({ url: trimmedUrl, label: label.trim() });
+    returnFocus.current = editorTarget ?? null;
     setUrl("");
     setLabel("");
     setError(null);
@@ -75,7 +81,12 @@ export function LinkImagePopover({
       >
         {isImage ? <Image size={15} aria-hidden="true" /> : <Link2 size={15} aria-hidden="true" />}
       </Button>
-      <Popover className="tw-popover" placement="bottom start" offset={6}>
+      <Popover
+        className="tw-popover"
+        placement="bottom start"
+        offset={8}
+        restoreFocus={returnFocus}
+      >
         <Dialog className="tw-popover-dialog" aria-label={title}>
           <p className="tw-popover-title">{title}</p>
           <form className="tw-popover-form" onSubmit={handleFormSubmit} noValidate>

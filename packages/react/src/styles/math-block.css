@@ -1,0 +1,69 @@
+@layer thatswrite.editor {
+  .tw-math-block {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: var(--tw-space-2);
+    max-inline-size: 100%;
+    padding: var(--tw-space-3);
+    border: 1px solid var(--tw-border-subtle);
+    border-radius: var(--tw-radius-md);
+    background: var(--tw-surface-elevated);
+    color: var(--tw-text-primary);
+  }
+
+  .tw-view .tw-math-block {
+    margin-block-end: var(--tw-space-3);
+  }
+
+  .tw-math-preview {
+    background: var(--tw-codeblock-bg);
+  }
+
+  .tw-math-content {
+    flex: 1;
+    min-inline-size: 0;
+    padding-block: var(--tw-space-1);
+    overflow-x: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-family: var(--tw-font-mono);
+    font-size: var(--tw-font-size-sm);
+  }
+
+  .tw-math-content math {
+    inline-size: max-content;
+    margin-inline: auto;
+    white-space: normal;
+    overflow-wrap: normal;
+    font-family: math;
+    font-size: var(--tw-font-size-body);
+  }
+
+  .tw-math-block:has(.tw-math-edit) {
+    cursor: pointer;
+  }
+
+  .tw-math-edit {
+    flex: none;
+    min-block-size: var(--tw-space-6);
+    padding-inline: var(--tw-space-2);
+    border: 1px solid var(--tw-border-default);
+    border-radius: var(--tw-radius-sm);
+    background: var(--tw-surface);
+    color: var(--tw-text-secondary);
+    font-family: var(--tw-font-sans);
+    font-size: var(--tw-font-size-xs);
+    cursor: pointer;
+  }
+
+  .tw-math-edit:hover {
+    background: var(--tw-surface-hover);
+    color: var(--tw-text-strong);
+  }
+
+  .tw-math-edit:focus-visible {
+    outline: 2px solid var(--tw-accent);
+    outline-offset: var(--tw-space-1);
+  }
+}

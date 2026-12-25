@@ -1,5 +1,22 @@
 import {
+  CALLOUT_LABELS,
+  CALLOUT_PLUGIN_NAME,
+  CODE_BLOCK_PLUGIN_NAME,
+  MATH_BLOCK_PLUGIN_NAME,
+  OUTLINE_PLUGIN_NAME,
+  TASK_LIST_PLUGIN_NAME,
+  WRITING_STATS_PLUGIN_NAME,
+  collectHeadings,
+  computeWritingStats,
   flattenTreeNodes,
+  formatWritingStats,
+  getCalloutHeader,
+  getLinkDestination,
+  getTaskProgress,
+  isCodeBlockSupported,
+  mountMathBlock,
+  resolveHeading,
+  type OutlineHeading,
   getPluginMarkdownExtensions,
   HIGHLIGHT_PLUGIN_NAME,
   hasPlugin,
@@ -11,11 +28,21 @@ import {
   type ThatsWritePlugin,
   type TreeNodeKind,
 } from "@thatswrite/core";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef } from "react";
+import { OutlinePopover } from "../components/OutlinePopover.js";
+import { CodeBlock } from "./CodeBlock.js";
 
 interface ViewRenderFlags {
   allowHighlight: boolean;
   allowTreeBlock: boolean;
+  allowCallout: boolean;
+  allowCode: boolean;
+  allowMath: boolean;
+  outline?: {
+    headings: readonly OutlineHeading[];
+    id: (position: number) => string;
+    navigate: (heading: OutlineHeading) => HTMLElement | null;
+  };
 }
 
 const TREE_KIND_ICONS: Record<TreeNodeKind, string> = {
@@ -101,6 +128,10 @@ function renderHeadingContent(
   keyPrefix: string,
 ): ReactNode[] {
   const headerMark = node.getChild("HeaderMark");
+  if (node.name.startsWith("SetextHeading") && headerMark) {
+    const end = source.lastIndexOf("\n", headerMark.from);
+    return renderInlineChildren(node, source, flags, keyPrefix, node.from, end);
+  }
   let contentStart = node.from;
   if (headerMark) {
     contentStart = headerMark.to;
@@ -128,8 +159,7 @@ function renderLinkNode(
   key: string,
 ): ReactNode {
   const raw = source.slice(node.from, node.to);
-  const urlNode = node.getChild("URL");
-  const url = urlNode ? source.slice(urlNode.from, urlNode.to).trim() : "";
+  const url = getLinkDestination(node, source);
   const linkMarks = node.getChildren("LinkMark");
 
   // Compute label range between opening `[` and closing `]`
@@ -148,6 +178,30 @@ function renderLinkNode(
 
   if (!url) {
     return raw;
+  }
+
+  if (url.startsWith("#") && flags.outline) {
+    const { headings, id, navigate } = flags.outline;
+    const heading = resolveHeading(headings, url);
+    if (!heading) {
+      return (
+        <span key={key} className="tw-missing-anchor" title={`未找到章节 ${url}`}>
+          {labelChildren.length > 0 ? labelChildren : url}
+        </span>
+      );
+    }
+    return (
+      <a
+        key={key}
+        href={`#${id(heading.from)}`}
+        onClick={(event) => {
+          event.preventDefault();
+          navigate(heading);
+        }}
+      >
+        {labelChildren.length > 0 ? labelChildren : url}
+      </a>
+    );
   }
 
   if (isSafeUrl(url)) {
@@ -176,10 +230,7 @@ function renderImageNode(
   const linkMarks = node.getChildren("LinkMark");
   const openBracket = linkMarks[0];
   const closeBracket = linkMarks[1];
-  const alt =
-    openBracket && closeBracket
-      ? source.slice(openBracket.to, closeBracket.from)
-      : "";
+  const alt = openBracket && closeBracket ? source.slice(openBracket.to, closeBracket.from) : "";
 
   if (isSafeUrl(url, { allowDataImage: true })) {
     if (asFigure) {
@@ -217,9 +268,7 @@ function renderListItem(
     const marker = taskNode.getChild("TaskMarker");
     const markerText = marker ? source.slice(marker.from, marker.to) : "[ ]";
     const checked = markerText.toLowerCase() === "[x]";
-    const contentStart = marker
-      ? marker.to + (source[marker.to] === " " ? 1 : 0)
-      : taskNode.from;
+    const contentStart = marker ? marker.to + (source[marker.to] === " " ? 1 : 0) : taskNode.from;
     const restChildren = children
       .filter((c) => c !== taskNode)
       .map((c, idx) => renderNode(c, source, flags, `${key}-sub-${idx}`));
@@ -237,34 +286,21 @@ function renderListItem(
           disabled
           aria-label={checked ? "已完成任务" : "未完成任务"}
         />
-        <span>
-          {renderInlineChildren(
-            taskNode,
-            source,
-            flags,
-            `${key}-t`,
-            contentStart,
-            taskNode.to,
-          )}
+        <div>
+          <span>{renderInlineChildren(taskNode, source, flags, `${key}-t`, contentStart, taskNode.to)}</span>
           {restChildren}
-        </span>
+        </div>
       </li>
     );
   }
 
   // Regular list item: unwrap single paragraph for clean inline list layout
   if (children.length === 1 && children[0]!.name === "Paragraph") {
-    return (
-      <li key={key}>
-        {renderInlineChildren(children[0]!, source, flags, `${key}-p`)}
-      </li>
-    );
+    return <li key={key}>{renderInlineChildren(children[0]!, source, flags, `${key}-p`)}</li>;
   }
 
   return (
-    <li key={key}>
-      {children.map((c, idx) => renderNode(c, source, flags, `${key}-${idx}`))}
-    </li>
+    <li key={key}>{children.map((c, idx) => renderNode(c, source, flags, `${key}-${idx}`))}</li>
   );
 }
 
@@ -311,6 +347,126 @@ function renderTreeBlockTable(code: string, key: string): ReactNode | null {
   );
 }
 
+function MathBlock({ source }: { source: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (ref.current) return mountMathBlock(ref.current, source);
+  }, [source]);
+  return (
+    <div className="tw-math-block">
+      <div className="tw-math-content" ref={ref}>
+        {source}
+      </div>
+    </div>
+  );
+}
+
+function renderQuote(node: SyntaxNode, source: string, flags: ViewRenderFlags, key: string) {
+  const header = flags.allowCallout ? getCalloutHeader(node, source) : null;
+  const children = getDirectChildren(node)
+    .filter((child) => child.name !== "QuoteMark")
+    .map((child, index) => {
+      const childKey = `${key}-${index}`;
+      // The header and the first body line can share a single Paragraph.
+      if (header && index === 0) {
+        const newline = source.indexOf("\n", header.to);
+        if (newline < 0 || newline >= child.to) return null;
+        return (
+          <p key={childKey}>{renderInlineChildren(child, source, flags, childKey, newline + 1)}</p>
+        );
+      }
+      return renderNode(child, source, flags, childKey);
+    });
+  if (!header) return <blockquote key={key}>{children}</blockquote>;
+  return (
+    <aside key={key} className="tw-callout" data-callout={header.kind}>
+      <div className="tw-callout-title">{CALLOUT_LABELS[header.kind]}</div>
+      {children}
+    </aside>
+  );
+}
+
+function renderFence(node: SyntaxNode, source: string, flags: ViewRenderFlags, key: string) {
+  const info = node.getChild("CodeInfo");
+  const lang = info ? source.slice(info.from, info.to).trim() : undefined;
+  const topLevel = node.parent?.name === "Document";
+  const close = node.lastChild;
+  const closed = close?.name === "CodeMark" && close.from > node.from;
+  const firstBreak = source.indexOf("\n", node.from);
+  const end = closed ? source.lastIndexOf("\n", close.from) : node.to;
+  // Exclude only structural newlines. Blank lines and indentation are part of the example.
+  const code = topLevel
+    ? firstBreak === -1 || firstBreak >= node.to
+      ? ""
+      : source.slice(firstBreak + 1, end)
+    : node
+        .getChildren("CodeText")
+        .map((text) => source.slice(text.from, text.to))
+        .join("");
+  if (flags.allowTreeBlock && topLevel && closed && lang?.toLowerCase() === "tree") {
+    const treeTable = renderTreeBlockTable(code, key);
+    if (treeTable) return treeTable;
+  }
+  if (flags.allowMath && topLevel && closed && lang?.toLowerCase() === "math" && code.trim()) {
+    return <MathBlock key={key} source={code} />;
+  }
+  if (flags.allowCode && topLevel && isCodeBlockSupported(lang ?? "")) {
+    return <CodeBlock key={key} info={lang ?? ""} code={code} />;
+  }
+  return (
+    <pre key={key} data-lang={lang}>
+      <code>{code}</code>
+    </pre>
+  );
+}
+
+// Empty GFM cells have delimiters but no TableCell nodes. Keep their slots so
+// pressing Tab in the editor cannot move preview text into the wrong column.
+function renderTable(node: SyntaxNode, source: string, flags: ViewRenderFlags, key: string) {
+  const header = node.getChild("TableHeader");
+  const rule = node.getChild("TableDelimiter");
+  if (!header || !rule) return source.slice(node.from, node.to);
+  const alignment = source
+    .slice(rule.from, rule.to)
+    .trim()
+    .replace(/^\||\|$/g, "")
+    .split("|")
+    .map((cell) => {
+      const text = cell.trim();
+      if (text.endsWith(":")) return text.startsWith(":") ? "center" : "right";
+      return text.startsWith(":") ? "left" : undefined;
+    });
+  function cells(row: SyntaxNode, rowKey: string) {
+    const contents: Array<SyntaxNode | undefined> = [];
+    let index = 0;
+    for (const token of getDirectChildren(row)) {
+      if (token.name === "TableDelimiter" && token.from !== row.from) index++;
+      if (token.name === "TableCell") contents[index] = token;
+    }
+    const Cell = row.name === "TableHeader" ? "th" : "td";
+    return alignment.map((align, col) => {
+      const cell = contents[col];
+      return (
+        <Cell key={col} data-align={align} scope={Cell === "th" ? "col" : undefined}>
+          {cell && renderInlineChildren(cell, source, flags, `${rowKey}-${col}`)}
+        </Cell>
+      );
+    });
+  }
+  return (
+    <table key={key}>
+      <thead>
+        <tr>{cells(header, key + "-header")}</tr>
+      </thead>
+      <tbody>
+        {node.getChildren("TableRow").map((row, index) => (
+          <tr key={index}>{cells(row, key + "-" + index)}</tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function renderNode(
   node: SyntaxNode,
   source: string,
@@ -319,25 +475,28 @@ function renderNode(
 ): ReactNode {
   switch (node.name) {
     case "Document":
-      return getDirectChildren(node).map((c, idx) =>
-        renderNode(c, source, flags, `${key}-${idx}`),
-      );
+      return getDirectChildren(node).map((c, idx) => renderNode(c, source, flags, `${key}-${idx}`));
 
     case "ATXHeading1":
     case "SetextHeading1":
-      return <h1 key={key}>{renderHeadingContent(node, source, flags, key)}</h1>;
     case "ATXHeading2":
     case "SetextHeading2":
-      return <h2 key={key}>{renderHeadingContent(node, source, flags, key)}</h2>;
     case "ATXHeading3":
-    case "SetextHeading3":
-      return <h3 key={key}>{renderHeadingContent(node, source, flags, key)}</h3>;
     case "ATXHeading4":
-      return <h4 key={key}>{renderHeadingContent(node, source, flags, key)}</h4>;
     case "ATXHeading5":
-      return <h5 key={key}>{renderHeadingContent(node, source, flags, key)}</h5>;
-    case "ATXHeading6":
-      return <h6 key={key}>{renderHeadingContent(node, source, flags, key)}</h6>;
+    case "ATXHeading6": {
+      const Heading = `h${node.name.at(-1)}` as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+      return (
+        <Heading
+          key={key}
+          id={flags.outline?.id(node.from)}
+          data-tw-heading-offset={flags.outline ? node.from : undefined}
+          tabIndex={flags.outline ? -1 : undefined}
+        >
+          {renderHeadingContent(node, source, flags, key)}
+        </Heading>
+      );
+    }
 
     case "Paragraph": {
       const children = getDirectChildren(node);
@@ -353,29 +512,10 @@ function renderNode(
     }
 
     case "Blockquote":
-      return (
-        <blockquote key={key}>
-          {getDirectChildren(node)
-            .filter((c) => c.name !== "QuoteMark")
-            .map((c, idx) => renderNode(c, source, flags, `${key}-${idx}`))}
-        </blockquote>
-      );
+      return renderQuote(node, source, flags, key);
 
-    case "FencedCode": {
-      const codeTextNode = node.getChild("CodeText");
-      const infoNode = node.getChild("CodeInfo");
-      const lang = infoNode ? source.slice(infoNode.from, infoNode.to).trim() : undefined;
-      const code = codeTextNode ? source.slice(codeTextNode.from, codeTextNode.to) : "";
-      if (flags.allowTreeBlock && lang?.toLowerCase() === "tree") {
-        const treeTable = renderTreeBlockTable(code, key);
-        if (treeTable) return treeTable;
-      }
-      return (
-        <pre key={key} data-lang={lang}>
-          <code>{code}</code>
-        </pre>
-      );
-    }
+    case "FencedCode":
+      return renderFence(node, source, flags, key);
 
     case "CodeBlock":
       return (
@@ -390,66 +530,25 @@ function renderNode(
     case "BulletList":
       return (
         <ul key={key}>
-          {getDirectChildren(node).map((c, idx) =>
-            renderNode(c, source, flags, `${key}-${idx}`),
-          )}
+          {getDirectChildren(node).map((c, idx) => renderNode(c, source, flags, `${key}-${idx}`))}
         </ul>
       );
 
-    case "OrderedList":
+    case "OrderedList": {
+      const mark = node.firstChild?.getChild("ListMark");
+      const first = mark ? Number.parseInt(source.slice(mark.from, mark.to), 10) : 1;
       return (
-        <ol key={key}>
-          {getDirectChildren(node).map((c, idx) =>
-            renderNode(c, source, flags, `${key}-${idx}`),
-          )}
+        <ol key={key} start={Number.isFinite(first) && first !== 1 ? first : undefined}>
+          {getDirectChildren(node).map((c, idx) => renderNode(c, source, flags, `${key}-${idx}`))}
         </ol>
       );
+    }
 
     case "ListItem":
       return renderListItem(node, source, flags, key);
 
-    case "Table": {
-      const children = getDirectChildren(node);
-      const header = children.find((c) => c.name === "TableHeader");
-      const rows = children.filter((c) => c.name === "TableRow");
-      return (
-        <table key={key}>
-          {header ? (
-            <thead>
-              <tr>
-                {getDirectChildren(header)
-                  .filter((c) => c.name === "TableCell")
-                  .map((cell, idx) => (
-                    <th key={`${key}-th-${idx}`}>
-                      {renderInlineChildren(cell, source, flags, `${key}-th-${idx}`)}
-                    </th>
-                  ))}
-              </tr>
-            </thead>
-          ) : null}
-          {rows.length > 0 ? (
-            <tbody>
-              {rows.map((row, rIdx) => (
-                <tr key={`${key}-tr-${rIdx}`}>
-                  {getDirectChildren(row)
-                    .filter((c) => c.name === "TableCell")
-                    .map((cell, cIdx) => (
-                      <td key={`${key}-td-${rIdx}-${cIdx}`}>
-                        {renderInlineChildren(
-                          cell,
-                          source,
-                          flags,
-                          `${key}-td-${rIdx}-${cIdx}`,
-                        )}
-                      </td>
-                    ))}
-                </tr>
-              ))}
-            </tbody>
-          ) : null}
-        </table>
-      );
-    }
+    case "Table":
+      return renderTable(node, source, flags, key);
 
     case "StrongEmphasis":
       return <strong key={key}>{renderInlineChildren(node, source, flags, key)}</strong>;
@@ -468,6 +567,9 @@ function renderNode(
         open && close && close !== open
           ? source.slice(open.to, close.from)
           : source.slice(node.from, node.to);
+      for (let parent = node.parent; parent; parent = parent.parent) {
+        if (parent.name === "TableCell") return <code key={key}>{code.replaceAll("\\|", "|")}</code>;
+      }
       return <code key={key}>{code}</code>;
     }
 
@@ -529,8 +631,7 @@ function renderNode(
 
 /**
  * Readonly Markdown view powered by `@thatswrite/core`'s shared Lezer parser.
- * Defaults to strict CommonMark + GFM; non-GFM extensions (7-color highlighter,
- * CJK punctuation-adjacent emphasis) activate only when passed via `plugins`.
+ * Extra renderers and document tools are activated only by explicit plugins.
  */
 export function ThatsWriteView({
   value,
@@ -538,21 +639,64 @@ export function ThatsWriteView({
   className,
   ariaLabel = "只读 Markdown 预览",
 }: ThatsWriteViewProps) {
-  const allowHighlight = hasPlugin(plugins, HIGHLIGHT_PLUGIN_NAME);
-  const allowTreeBlock = hasPlugin(plugins, TREE_BLOCK_PLUGIN_NAME);
-  const pluginKey = (plugins ?? []).map((p) => p.name).join("\0");
-
+  const article = useRef<HTMLElement>(null);
+  const instanceId = useId();
   const rendered = useMemo(() => {
     const normalized = value.replace(/\r\n?/g, "\n");
-    const extraExtensions = getPluginMarkdownExtensions(plugins);
-    const tree = parseMarkdown(normalized, extraExtensions);
-    return renderNode(tree.topNode, normalized, { allowHighlight, allowTreeBlock }, "twv");
-  }, [value, allowHighlight, allowTreeBlock, pluginKey, plugins]);
+    const tree = parseMarkdown(normalized, getPluginMarkdownExtensions(plugins));
+    const id = (position: number) => `tw-${instanceId}-${position}`;
+    const outline = hasPlugin(plugins, OUTLINE_PLUGIN_NAME)
+      ? {
+          headings: collectHeadings(normalized, tree),
+          id,
+          navigate(heading: OutlineHeading) {
+            // Separate SSR roots can reuse an id. Also work inside shadow roots.
+            const target = article.current?.querySelector<HTMLElement>(
+              `[data-tw-heading-offset="${heading.from}"]`,
+            );
+            if (!target) return null;
+            target.focus({ preventScroll: true });
+            target.scrollIntoView?.({ block: "center" });
+            return target;
+          },
+        }
+      : undefined;
+    const flags: ViewRenderFlags = {
+      allowHighlight: hasPlugin(plugins, HIGHLIGHT_PLUGIN_NAME),
+      allowTreeBlock: hasPlugin(plugins, TREE_BLOCK_PLUGIN_NAME),
+      allowCallout: hasPlugin(plugins, CALLOUT_PLUGIN_NAME),
+      allowCode: hasPlugin(plugins, CODE_BLOCK_PLUGIN_NAME),
+      allowMath: hasPlugin(plugins, MATH_BLOCK_PLUGIN_NAME),
+      outline,
+    };
+    const stats = hasPlugin(plugins, WRITING_STATS_PLUGIN_NAME)
+      ? computeWritingStats(normalized, tree, undefined, { callouts: flags.allowCallout })
+      : null;
+    const progress = hasPlugin(plugins, TASK_LIST_PLUGIN_NAME)
+      ? getTaskProgress(normalized, tree)
+      : null;
+    return (
+      <>
+        {outline && <OutlinePopover headings={outline.headings} onNavigate={outline.navigate} />}
+        {renderNode(tree.topNode, normalized, flags, "twv")}
+        {stats || progress?.total ? (
+          <div className="tw-writing-stats">
+            {stats && <span>全文 {formatWritingStats(stats)}</span>}
+            {progress && progress.total > 0 && (
+              <span>
+                任务 {progress.done}/{progress.total}
+              </span>
+            )}
+          </div>
+        ) : null}
+      </>
+    );
+  }, [value, instanceId, plugins]);
 
   const rootClassName = className ? `tw-view ${className}` : "tw-view";
 
   return (
-    <article className={rootClassName} aria-label={ariaLabel}>
+    <article ref={article} className={rootClassName} aria-label={ariaLabel}>
       {rendered}
     </article>
   );
