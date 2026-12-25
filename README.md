@@ -1,63 +1,98 @@
 # ThatsWrite
 
-基于 **CodeMirror 6**、**`@lezer/markdown`** 与 **React 19** 构建的三模式 Markdown 编辑器，坚持 **Markdown 为唯一事实来源（SSOT）**，采用 **纯 CommonMark + GFM 内核 + 可插拔语法扩展** 架构。
+ThatsWrite 是一款基于 CodeMirror 6、Lezer 和 React 19 的 Markdown 编辑器。纯编辑、实时预览和源代码共用一份 Markdown 文档。切换模式、开关插件时，正文、选区和撤销记录都留在原来的编辑器实例中。
 
-## 核心特性
+## 试用工作台
 
-### 1. 三种编辑模式无缝切换
-所有模式共享同一份 CodeMirror 文档状态，切换模式时完整保留文档内容、光标选区与撤销/重做历史，并通过 `localStorage` 与同页事件实现多实例实时联动：
-
-- **纯编辑（Pure Edit，默认）**：面向普通写作的所见即所得体验，语法标记全程隐藏，内置 AST 自愈与最小转义防误触保护。
-- **实时预览（Live Preview）**：类 Typora 体验，光标进入语法节点时铺设弱底色并轻量展开语法标记，离开后自动折叠。
-- **源代码（Source）**：原始 Markdown 源码视图，搭配比正文更轻的语义化语法着色。
-
-### 2. 纯 GFM 内核与插件化扩展
-- **默认纯 GFM**：不传 `plugins` 时，`@thatswrite/core` 与 `@thatswrite/react` 严格遵循标准 CommonMark + GFM，无任何非标准语法侵入。
-- **官方内置插件**：
-  - `highlightPlugin()`：七色荧光笔语法（`==text==` / `==text=={.color}`，严格七色白名单，非法属性字面保留），启用后工具栏自动显示基于 React Aria 的七色荧光笔弹层。
-  - `cjkEmphasisPlugin()`：CJK 标点相邻强调增强（支持 `中文**“加粗”**示例` 等紧贴中文标点的强调解析）。
-  - `treeBlockPlugin()`：将 ` ```tree ` 代码块渲染为表格形态的树状视图（兼容 `- -` 多级重复、标准缩进列表、Tab/空格纯缩进、YAML 对象与列表树及右列注释对齐）。
-  - `recommendedPlugins`：一键启用上述推荐插件组合。
-
-### 3. 现代样式与无障碍体验
-- 全量使用语义化 CSS 变量、`oklch` 色彩空间、`4px` 间距网格与 CSS `@layer` 分层，内置亮/暗双主题适配。
-- 工具栏采用 CSS Container Query（`@container`），窄容器下自动折叠模式文字、保持单行不换行。
-- 所有弹层均基于 `react-aria-components` 构建，链接与图片统一执行安全协议校验（拒绝 `javascript:` 等不安全协议）。
-
-## 仓库结构
-
-- `packages/core`（`@thatswrite/core`）：框架无关的 CodeMirror 6 编辑器内核、三模式装饰引擎、Pure Edit 自愈与官方语法插件。
-- `packages/react`（`@thatswrite/react`）：React 19 编辑器组件（`ThatsWriteEditor`）、只读渲染视图（`ThatsWriteView`）、无障碍工具栏与主题令牌。
-- `apps/playground`（`@thatswrite/playground`）：基于 Vite + Tailwind CSS v4 + daisyUI 5 的交互式演示工作台，含纯 GFM 与插件热切换演示。
-
-## 快速开始
-
-### 本地开发
+在仓库根目录运行以下命令，打开 Vite 输出的本地地址。默认端口为 5179。
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-### 质量检查与构建
+- 打开[星空摄影手记](http://localhost:5179/?doc=field-notes)，从「大纲」跳到「拍摄清单」，勾选任务，再打开「分屏对比」检查进度。切换到纯 GFM，按 ⌘/Ctrl + Z 可以撤销刚才的勾选。
+- 在[空白文档](http://localhost:5179/?doc=blank)点「工具」插入表格。直接录入字段名，按 Tab 前进，Shift + Tab 后退，末格再按 Tab 添加一行。按 Esc 再按 Tab 可恢复浏览器的焦点导航。
+- 在「时间预算」里点击公式修改源码。切到实时预览，可在源码下方看结果。点入 TypeScript 代码，在「工具」里把语言改为 `js`，检查重点行和正文是否保留。
+- 切到「双实例联动」，两个编辑器同步模式，各自保存文字。底部「原始 Markdown」显示主稿源码。「插件库」可以逐项开关、切为纯 GFM 或恢复工作台默认组合。
+
+**草稿只在当前页面内存中保留。** 切换示例后可以切回继续写。切换文档会开始新的撤销记录。刷新或关闭页面前请复制源码。主题和非受控模式偏好会保存在浏览器本地。
+
+## 接入 React
+
+不传 `plugins` 时，两个组件使用 CommonMark 和 GFM 解析器。工作台有 11 个插件可选，默认开启其中 10 个，段落专注需手动开启。库的 `recommendedPlugins` 仍只包含七色荧光笔、CJK 标点强调和树状图。
+
+```tsx
+import { useState } from "react";
+import {
+  ThatsWriteEditor, ThatsWriteView, recommendedPlugins,
+  outlinePlugin, calloutPlugin, writingStatsPlugin, taskListPlugin,
+  tableEditingPlugin, codeBlockPlugin, mathBlockPlugin,
+} from "@thatswrite/react";
+import "@thatswrite/react/styles.css";
+
+const plugins = [
+  ...recommendedPlugins, outlinePlugin(), calloutPlugin(),
+  writingStatsPlugin(), taskListPlugin(), tableEditingPlugin(),
+  codeBlockPlugin(), mathBlockPlugin(),
+];
+
+export function Document() {
+  const [markdown, setMarkdown] = useState("# 计划\n\n- [ ] 写初稿");
+  return (
+    <>
+      <ThatsWriteEditor value={markdown} onChange={setMarkdown} plugins={plugins} />
+      <ThatsWriteView value={markdown} plugins={plugins} />
+    </>
+  );
+}
+```
+
+将插件实例保存在组件外或用 `useMemo` 缓存。框架无关的 `createThatsWriteEditor` 也接受 `plugins`，可在同一实例调用 `setPlugins(nextPlugins)`。需要通过宿主更新只读文档时用 `setValue(markdown)`。完全替换文档并清空历史时用 `setValue(markdown, { resetHistory: true })`。
+
+`mode` 属性由宿主控制，`onModeChange` 发出切换请求。使用 `defaultMode` 时，具有相同 `storageKey` 的实例会同步偏好。多个独立的服务端渲染根建议分别传不同的 React `identifierPrefix`，客户端水合时沿用同一前缀。
+
+## 插件速查
+
+| 插件工厂 | 使用方法 |
+| --- | --- |
+| `outlinePlugin()` | 搜索 ATX 与 Setext 标题。普通段落或空行可插入章节链接，如 `[清单](#拍摄清单)`。编辑时按 ⌘/Ctrl 点击或在链接内按 Alt + Enter。只读视图单击跳转。 |
+| `focusPlugin()` | 突出光标所在段落、列表项或代码块。跨段选择、失焦和只读时暂停。 |
+| `writingStatsPlugin()` | 分别统计全文和主选区。汉字按 Unicode Han 字符计，词按连续拉丁字母和数字计，字符按非空白正文码点计，含标点。保留链接文字和行内代码，忽略围栏、图片数据和链接目标。 |
+| `taskListPlugin()` | 在「工具」里查看任务进度，完成或重开当前行、选区内的任务。一次修改可一步撤销。只读视图显示完成数。 |
+| `calloutPlugin()` | 识别顶层引用独占首行的 `> [!TIP]`，支持 NOTE、TIP、IMPORTANT、WARNING、CAUTION。选择正文后可直接应用。 |
+| `tableEditingPlugin()` | 在顶层等列的 GFM 多列表格中用键盘换格。离开表格显示网格，点击单元格回到源码编辑。源代码模式保留原生 Tab。 |
+| `codeBlockPlugin()` | 复制普通围栏正文，保留空行和缩进。用 `ts{1,3-4}` 标记重点行。在普通闭合围栏内可原位修改语言。 |
+| `mathBlockPlugin()` | 将顶层闭合 `math` 围栏中的 LaTeX 按需渲染为 MathML。错误、受限命令、加载失败或超过 4096 个 UTF-16 码元时保留原文。 |
+| `highlightPlugin()` | `==文字==` 默认黄色，`==文字=={.pink}` 指定颜色。支持七色，未知属性按字面保留。 |
+| `cjkEmphasisPlugin()` | 识别紧贴中文标点的强调，例如 `中文**“加粗”**示例`。 |
+| `treeBlockPlugin()` | 顶层闭合 `tree` 围栏支持缩进列表、重复短横线及 YAML 风格键值。左列显示层级，右列对齐注释。 |
+
+### 兼容边界
+
+- 文内链接根据标题文本生成片段，重名使用 `-1`、`-2` 等后缀。标题重命名后需自行更新引用。只读端会标出失效链接，编辑器会拦截失效的页内跳转。
+- 工具在可能截断表格、列表、代码或其他结构时拒绝写入。插入章节链接时，请先将光标移出标题或选中单行正文。插入提示块时，完整选择表格或列表。
+- 编辑器表格预览支持基本的行内排版。链接、图片、HTML 与未知语法在网格内保留文本。只读视图继续按自身的链接与图片规则渲染。单列、嵌套及不规则表格保留可编辑源码。
+- 公式插件不解析行内美元符号。KaTeX 使用 `trust: false` 并限制展开次数和尺寸。实际排版依赖浏览器原生 MathML。特殊围栏 `math`、`tree`、`mermaid` 不应用普通代码工具。未启用专用渲染时显示标准代码块。
+- 复制功能需要浏览器允许写剪贴板，失败时会提示。组件不执行文稿中的原始 HTML。弹层使用 React Aria，链接和图片检查 URL 协议。
+
+更多产品对照、技术取舍和验收顺序见[插件调研与执行计划](docs/plugin-roadmap.md)。
+
+## 仓库与验证
+
+| 路径 | 内容 |
+| --- | --- |
+| `packages/core` | `@thatswrite/core` 编辑器内核、解析器、插件和命令 |
+| `packages/react` | `@thatswrite/react` 编辑器、只读视图、React Aria 工具栏和亮暗主题 |
+| `apps/playground` | Vite、Tailwind CSS 和 daisyUI 工作台 |
 
 ```bash
 pnpm typecheck
-pnpm lint
 pnpm test
+pnpm lint
 pnpm build
 ```
 
-## 部署到 Cloudflare（Workers Static Assets）
+## Cloudflare Workers Static Assets
 
-`apps/playground` 已内置 `wrangler.jsonc`（已配置自定义域名 `thatswrite.zako.tv`）与 `public/_headers`，可直接通过根目录脚本本地模拟或一键部署：
-
-```bash
-# 构建并在本地启动 Wrangler Workers Static Assets 预览
-pnpm cf:dev
-
-# 构建并部署到 Cloudflare Workers（绑定 https://thatswrite.zako.tv）
-pnpm cf:deploy
-```
-
-> 首次部署前请先执行 `pnpm --filter @thatswrite/playground exec wrangler login` 完成 Cloudflare 账号授权，并确保域名 `zako.tv` 已托管在当前 Cloudflare 账号下；部署完成后将自动绑定 `https://thatswrite.zako.tv`。
+`apps/playground/wrangler.jsonc` 配置了 `thatswrite.zako.tv`。先运行 `pnpm build`，再用 `pnpm cf:dev` 本地模拟。`pnpm cf:deploy` 会构建并发布到该域名，需先完成 Cloudflare 授权并确认目标域名。
