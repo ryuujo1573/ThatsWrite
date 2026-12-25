@@ -7,6 +7,7 @@ import { createThreeModeDecorationPlugin } from "./plugins/decoration-engine.js"
 import { thatsWriteKeymap } from "./plugins/keymap-and-commands.js";
 import { getPluginMarkdownExtensions } from "./plugins/plugin-helpers.js";
 import { createPureEditExtension } from "./plugins/pure-edit.js";
+import { commandHistory, dispatchWithHistory } from "./state/command-history.js";
 import { computeFormatState, isFormatStateEqual } from "./state/format-state.js";
 import {
   editorModeField,
@@ -166,6 +167,7 @@ export function createThatsWriteEditor(options: ThatsWriteEditorOptions): ThatsW
   function extensions(mode: EditorMode, readOnly: boolean): Extension {
     return [
       history(),
+      commandHistory,
       widgetHistory,
       keymap.of([...thatsWriteKeymap, ...defaultKeymap, ...historyKeymap]),
       EditorView.lineWrapping,
@@ -196,6 +198,7 @@ export function createThatsWriteEditor(options: ThatsWriteEditorOptions): ThatsW
   const view = new EditorView({
     state,
     parent: options.parent,
+    dispatchTransactions: dispatchWithHistory,
   });
 
   // Emit initial format state

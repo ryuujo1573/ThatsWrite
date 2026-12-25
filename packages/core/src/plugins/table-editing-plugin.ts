@@ -1,14 +1,6 @@
-import { invertedEffects, isolateHistory, temporarilySetTabFocusMode } from "@codemirror/commands";
+import { isolateHistory, temporarilySetTabFocusMode } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
-import {
-  type ChangeDesc,
-  EditorSelection,
-  type EditorState,
-  Facet,
-  StateEffect,
-  type Text,
-  Transaction,
-} from "@codemirror/state";
+import { type EditorState, Facet, type Text } from "@codemirror/state";
 import { Decoration, EditorView, keymap } from "@codemirror/view";
 import type { Tree } from "@lezer/common";
 import { preservesBlockNeighbors } from "../markdown/block-boundaries.js";
@@ -69,78 +61,15 @@ function emptyRow(columns: number): string {
   return "|" + "  |".repeat(columns);
 }
 
-// When CM inverts a history event again, it can only map a selection through
-// the edit. A caret inside the inserted text cannot map back to a selected
-// cell. Carry both endpoints with the event, including across further inversions.
-const boundarySelection = StateEffect.define<{
-  start: EditorSelection;
-  target: EditorSelection;
-  changes: ChangeDesc;
-}>({
-  map({ start, target, changes }, mapping) {
-    // A non-history edit maps the two sides in different document coordinates.
-    const mapped = changes.mapDesc(mapping);
-    if (mapped.empty) return undefined;
-    return {
-      start: start.map(mapping),
-      target: target.map(mapping.mapDesc(changes, true)),
-      changes: mapped,
-    };
-  },
-});
-
-function invertBoundary(tr: Transaction) {
-  for (const effect of tr.effects) {
-    if (effect.is(boundarySelection)) {
-      const { start, target } = effect.value;
-      return [
-        boundarySelection.of({ start: target, target: start, changes: tr.changes.invertedDesc }),
-      ];
-    }
-  }
-  return [];
-}
-
-const boundaryHistory = [
-  invertedEffects.of(invertBoundary),
-  // Native undo/redo bypass transaction filters. Correct only a mismatched
-  // selection, never the document or the history stacks.
-  EditorView.updateListener.of(({ view, state, transactions }) => {
-    const tr = transactions.at(-1);
-    if (!tr || view.state !== state || !(tr.isUserEvent("undo") || tr.isUserEvent("redo"))) return;
-    for (const effect of tr.effects) {
-      if (!effect.is(boundarySelection) || state.selection.eq(effect.value.target)) continue;
-      view.dispatch({
-        selection: effect.value.target,
-        annotations: Transaction.addToHistory.of(false),
-        scrollIntoView: true,
-      });
-      return;
-    }
-  }),
-];
-
 function appendAtBoundary(view: EditorView, from: number, insert: string, anchor: number) {
-  // Install once with the first edit so its history survives removing the
-  // table plugin. CM reads invertedEffects from the transaction's start state.
-  const setup = view.state.facet(invertedEffects).includes(invertBoundary)
-    ? null
-    : view.state.update({ effects: StateEffect.appendConfig.of(boundaryHistory) });
-  const state = setup?.state ?? view.state;
-  const changes = state.changes({ from, insert });
-  const target = EditorSelection.single(anchor);
-  const change = state.update({
-    changes,
-    selection: target,
-    effects: boundarySelection.of({ start: state.selection, target, changes: changes.desc }),
+  const change = view.state.update({
+    changes: { from, insert },
+    selection: { anchor },
     annotations: [formatCommandAnnotation.of(true), isolateHistory.of("full")],
     scrollIntoView: true,
   });
   if (!change.docChanged) return false;
-  // Seed CM's selection history too, so the first redo lands directly at
-  // the target without needing a corrective selection update.
-  const post = change.state.update({ selection: change.newSelection });
-  view.dispatch(setup ? [setup, change, post] : [change, post]);
+  view.dispatch(change);
   return true;
 }
 

@@ -1,4 +1,5 @@
 import { redoDepth, undoDepth } from "@codemirror/commands";
+import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createThatsWriteEditor } from "../create-editor.js";
 import { tableEditingPlugin } from "../plugins/table-editing-plugin.js";
@@ -34,6 +35,26 @@ function press(target: HTMLElement, key: string, init: KeyboardEventInit = {}) {
 }
 
 describe("History shortcuts on focused editor controls", () => {
+  it("scrolls to the focused checkbox on replay even with the text caret at the top", () => {
+    const source = "开头\n\n" + task;
+    const { view, checkbox } = mount(source);
+    const input = checkbox();
+    input.focus();
+    input.click();
+    const scroll = vi.spyOn(EditorView, "scrollIntoView");
+    for (const key of ["z", "y"]) {
+      scroll.mockClear();
+      expect(press(input, key, { ctrlKey: true })).toBe(true);
+      expect(scroll).toHaveBeenCalledWith(source.indexOf("["));
+      expect(document.activeElement).toBe(input);
+      expect(view.state.selection.main.head).toBe(0);
+    }
+    input.blur();
+    scroll.mockClear();
+    expect(press(view.contentDOM, "z", { ctrlKey: true })).toBe(true);
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
   it.each(["pure", "live"] as const)(
     "undoes and redoes a task in %s without moving focus",
     (initialMode) => {
