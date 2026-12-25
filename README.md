@@ -1,24 +1,29 @@
 # ThatsWrite
 
+[在线工作台](https://thatswrite.zako.tv/) · [空白草稿](https://thatswrite.zako.tv/?doc=blank) · [版本下载](https://github.com/ryuujo1573/ThatsWrite/releases) · [构建状态](https://github.com/ryuujo1573/ThatsWrite/actions/workflows/ci.yml) · [BSD-3-Clause](LICENSE)
+
 ThatsWrite 是一款基于 CodeMirror 6、Lezer 和 React 19 的 Markdown 编辑器。纯编辑、实时预览和源代码共用一份 Markdown 文档。切换模式、开关插件时，正文、选区和撤销记录都留在原来的编辑器实例中。
+
+![ThatsWrite 工作台中的星空摄影手记、参数表、提示块和插件库](docs/images/workbench.png)
 
 ## 试用工作台
 
-在仓库根目录运行以下命令，打开 Vite 输出的本地地址。默认端口为 5179。
+- 打开[星空摄影手记](https://thatswrite.zako.tv/?doc=field-notes)，从「大纲」跳到「拍摄清单」，勾选任务，再打开「分屏对比」检查进度。切换到纯 GFM，按 ⌘/Ctrl + Z 撤销刚才的勾选。
+- 在[空白文档](https://thatswrite.zako.tv/?doc=blank)点「工具」插入表格。录入字段名，按 Tab 前进，Shift + Tab 后退，末格再按 Tab 添加一行。按 Esc 再按 Tab 让焦点离开。触屏可以用表格上方的按钮换格、加行和另起一段。
+- 在「时间预算」里点公式的「编辑」修改源码。切到实时预览，可在源码下方看结果。点入 TypeScript 代码，在「工具」里把语言改为 `js`，检查重点行和正文是否保留。
+- 切到「双实例联动」，主稿和侧边速记同步编辑模式，各自保留文字。查看源码、复制和行数跟随当前窗格。窗口变窄后可以在同一位置切换两份文稿。
 
-```bash
-pnpm install
-pnpm dev
-```
+**工作台只在当前页面内存中保留草稿。** 刷新或关闭页面前请分别复制主稿和速记。切换示例后可以切回继续写，切换文档会开始新的撤销记录。主题和非受控模式偏好会保存在浏览器本地。
 
-- 打开[星空摄影手记](http://localhost:5179/?doc=field-notes)，从「大纲」跳到「拍摄清单」，勾选任务，再打开「分屏对比」检查进度。切换到纯 GFM，按 ⌘/Ctrl + Z 可以撤销刚才的勾选。
-- 在[空白文档](http://localhost:5179/?doc=blank)点「工具」插入表格。直接录入字段名，按 Tab 前进，Shift + Tab 后退，末格再按 Tab 添加一行。按 Esc 再按 Tab 可恢复浏览器的焦点导航。
-- 在「时间预算」里点击公式修改源码。切到实时预览，可在源码下方看结果。点入 TypeScript 代码，在「工具」里把语言改为 `js`，检查重点行和正文是否保留。
-- 切到「双实例联动」，两个编辑器同步模式，各自保存文字。底部「原始 Markdown」显示主稿源码。「插件库」可以逐项开关、切为纯 GFM 或恢复工作台默认组合。
-
-**草稿只在当前页面内存中保留。** 切换示例后可以切回继续写。切换文档会开始新的撤销记录。刷新或关闭页面前请复制源码。主题和非受控模式偏好会保存在浏览器本地。
+[手机、平板与外接键盘操作指南](docs/mobile.md) · [三模式体验指南](https://thatswrite.zako.tv/?doc=guide)
 
 ## 接入 React
+
+在已有 React 和 React DOM 19.3 的应用中，从 [v0.1.0](https://github.com/ryuujo1573/ThatsWrite/releases/tag/v0.1.0) 下载两个 `.tgz`，在同一次安装中指定它们。只用 CodeMirror 内核时可单独安装 core。
+
+```bash
+npm install ./thatswrite-core-0.1.0.tgz ./thatswrite-react-0.1.0.tgz
+```
 
 不传 `plugins` 时，两个组件使用 CommonMark 和 GFM 解析器。工作台有 11 个插件可选，默认开启其中 10 个，段落专注需手动开启。库的 `recommendedPlugins` 仍只包含七色荧光笔、CJK 标点强调和树状图。
 
@@ -86,13 +91,28 @@ export function Document() {
 | `packages/react` | `@thatswrite/react` 编辑器、只读视图、React Aria 工具栏和亮暗主题 |
 | `apps/playground` | Vite、Tailwind CSS 和 daisyUI 工作台 |
 
+使用 Node.js 24 和仓库指定的 pnpm 12.23.0。在根目录运行 `pnpm install --frozen-lockfile` 和 `pnpm dev`，打开 Vite 输出的本地地址，默认端口为 5179。完整检查可按以下顺序运行。
+
 ```bash
 pnpm typecheck
 pnpm test
 pnpm lint
+pnpm format:check
 pnpm build
+node apps/playground/scripts/verify-build.mjs
 ```
 
-## Cloudflare Workers Static Assets
+## 构建与发布
 
-`apps/playground/wrangler.jsonc` 配置了 `thatswrite.zako.tv`。先运行 `pnpm build`，再用 `pnpm cf:dev` 本地模拟。`pnpm cf:deploy` 会构建并发布到该域名，需先完成 Cloudflare 授权并确认目标域名。
+[GitHub Actions](.github/workflows/ci.yml) 在拉取请求、`main` 推送和 `v*` 标签上执行检查。通过后，非拉取请求的构建会保留以提交 SHA 命名的工作台静态文件和两个可安装的库包。工作台附有项目许可证与打包依赖声明。
+
+工作台通过 Cloudflare Workers Static Assets 提供服务。`pnpm cf:dev` 可在构建后本地预览。仓库维护者使用已授权的 `gh` 和 Wrangler、本机的 `curl` 及 Node.js 24.4 以上版本进行正式发布。
+
+```bash
+pnpm cf:release
+pnpm cf:release --deploy
+```
+
+第一条命令核对干净工作区、远端 `main` 和成功的 CI 提交，下载该次构建并运行 Wrangler 预演。第二条会重新检查并发布，通过公网逐字节核对入口 HTML、启动脚本、样式和许可文件。合并代码不会自动覆盖生产站点，CI 不保存 Cloudflare 令牌。
+
+自行部署时可以直接下载 Release 中的工作台 ZIP，将解压后的内容发布到站点根目录。使用 Wrangler 部署自己的站点时，先把 [wrangler.jsonc](apps/playground/wrangler.jsonc) 中的 Worker 名与域名换成自己的配置。`pnpm cf:deploy` 会直接构建并上传本地工作区。
