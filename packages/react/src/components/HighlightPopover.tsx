@@ -1,7 +1,8 @@
 import { HIGHLIGHT_COLORS, type HighlightColor } from "@thatswrite/core";
 import { Eraser, Highlighter } from "lucide-react";
 import { useRef, useState } from "react";
-import { Button, Dialog, DialogTrigger, Popover } from "react-aria-components";
+import { Button, Dialog, Popover } from "react-aria-components";
+import { EditorDialogTrigger } from "./EditorDialogTrigger.js";
 
 const HIGHLIGHT_LABELS: Record<HighlightColor, string> = {
   yellow: "黄色",
@@ -40,7 +41,7 @@ export function HighlightPopover({
   };
 
   return (
-    <DialogTrigger
+    <EditorDialogTrigger
       isOpen={isOpen}
       onOpenChange={(open) => {
         returnFocus.current = null;
@@ -97,6 +98,6 @@ export function HighlightPopover({
           </button>
         </Dialog>
       </Popover>
-    </DialogTrigger>
+    </EditorDialogTrigger>
   );
 }

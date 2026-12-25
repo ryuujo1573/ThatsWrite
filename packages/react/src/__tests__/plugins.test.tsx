@@ -337,6 +337,88 @@ describe("Popover scroll containers", () => {
 });
 
 describe("Plugin commands and controlled editors", () => {
+  it.each(["read-only", "unload"] as const)(
+    "closes unavailable tools on %s and restores focus only in the owning editor",
+    async (reason) => {
+      const onChange = vi.fn();
+      const plugins = [codeBlockPlugin()];
+      const editors = (available: boolean) => (
+        <>
+          <ThatsWriteEditor defaultValue="另一篇" plugins={plugins} />
+          <ThatsWriteEditor
+            defaultValue="当前正文"
+            mode="live"
+            onChange={onChange}
+            readOnly={!available && reason === "read-only"}
+            plugins={!available && reason === "unload" ? [] : plugins}
+          />
+        </>
+      );
+      const { container, rerender } = mount(editors(true));
+      const owner = container.querySelectorAll(".tw-editor")[1]!;
+      const content = owner.querySelector(".cm-content")!;
+      click(tools, owner);
+      const language = portal()!.querySelector<HTMLInputElement>("input[name=language]")!;
+      act(() => language.focus());
+      typeInPanel("input[name=language]", "python");
+      expect(document.activeElement).toBe(language);
+      rerender(editors(false));
+      expect(portal()).toBeNull();
+      if (reason === "read-only") {
+        expect(owner.querySelector<HTMLButtonElement>(tools)!.disabled).toBe(true);
+        expect(owner.querySelector(tools)?.getAttribute("aria-expanded")).toBe("false");
+      } else {
+        expect(owner.querySelector(tools)).toBeNull();
+      }
+      // React Aria restores focus on the frame following overlay teardown.
+      await act(async () => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      });
+      expect(document.activeElement).toBe(owner.querySelector('.tw-mode-btn[aria-pressed="true"]'));
+      rerender(editors(true));
+      expect(portal()).toBeNull();
+      expect(owner.querySelector(tools)?.getAttribute("aria-expanded")).toBe("false");
+      expect(owner.querySelector(".cm-content")).toBe(content);
+      expect(content.textContent).toBe("当前正文");
+      expect(onChange).not.toHaveBeenCalled();
+      click(tools, owner);
+      expect(portal()!.querySelector<HTMLInputElement>("input[name=language]")!.value).toBe("");
+    },
+  );
+
+  it.each(["input[name=language]", ".tw-task-options button"])(
+    "retains read-only task progress when %s loses focus until the last readable tool is removed",
+    (selector) => {
+      const onChange = vi.fn();
+      const code = codeBlockPlugin();
+      const tasks = taskListPlugin();
+      const editor = (readOnly: boolean, includeTasks: boolean) => (
+        <ThatsWriteEditor
+          defaultValue={"- [x] A\n- [ ] B"}
+          plugins={includeTasks ? [code, tasks] : [code]}
+          readOnly={readOnly}
+          onChange={onChange}
+        />
+      );
+      const { container, rerender } = mount(editor(false, true));
+      click(tools, container);
+      const dialog = portal()!;
+      act(() => dialog.querySelector<HTMLElement>(selector)!.focus());
+      expect(document.activeElement).toBe(dialog.querySelector(selector));
+      rerender(editor(true, true));
+      expect(portal()).toBe(dialog);
+      expect(dialog.getAttribute("aria-label")).toBe("任务进度");
+      expect(dialog.textContent).toContain("全文已完成 1 / 2");
+      expect(dialog.querySelector(".tw-code-language")).toBeNull();
+      expect(document.activeElement).toBe(dialog);
+      rerender(editor(true, false));
+      expect(portal()).toBeNull();
+      rerender(editor(false, true));
+      expect(portal()).toBeNull();
+      expect(onChange).not.toHaveBeenCalled();
+    },
+  );
+
   it("refreshes an open tools panel after enabling code tools on the same view", () => {
     const value = "~~~ts\nbody\n~~~";
     const onChange = vi.fn();

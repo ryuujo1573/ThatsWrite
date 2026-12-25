@@ -1,3 +1,4 @@
+export { SuspendEditorPopovers } from "./components/EditorDialogTrigger.js";
 export { HighlightPopover, type HighlightPopoverProps } from "./components/HighlightPopover.js";
 export {
   LinkImagePopover,

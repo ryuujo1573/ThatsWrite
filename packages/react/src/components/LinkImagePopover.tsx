@@ -1,7 +1,8 @@
 import { isSafeUrl } from "@thatswrite/core";
 import { Image, Link2 } from "lucide-react";
 import { type FormEvent, useId, useLayoutEffect, useRef, useState } from "react";
-import { Button, Dialog, DialogTrigger, Popover } from "react-aria-components";
+import { Button, Dialog, Popover } from "react-aria-components";
+import { EditorDialogTrigger } from "./EditorDialogTrigger.js";
 
 export interface LinkImageSubmitPayload {
   url: string;
@@ -121,7 +122,7 @@ export function LinkImagePopover({
   };
 
   return (
-    <DialogTrigger isOpen={isOpen} onOpenChange={handleOpenChange}>
+    <EditorDialogTrigger isOpen={isOpen} onOpenChange={handleOpenChange}>
       <Button
         aria-label={title}
         className="tw-toolbar-btn"
@@ -192,6 +193,6 @@ export function LinkImagePopover({
           </form>
         </Dialog>
       </Popover>
-    </DialogTrigger>
+    </EditorDialogTrigger>
   );
 }

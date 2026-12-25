@@ -42,7 +42,7 @@
     font-weight: 600;
   }
 
-  .tw-tool-heading > span + span,
+  .tw-tool-heading > :is(span, label) + span,
   .tw-tool-hint,
   .tw-tool-note {
     font-weight: 400;

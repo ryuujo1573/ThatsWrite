@@ -19,8 +19,9 @@ import {
   type ThatsWritePlugin,
 } from "@thatswrite/core";
 import { CircleCheck, CircleDashed, Plus, Sigma, Table2 } from "lucide-react";
-import { type FormEvent, useId, useRef, useState } from "react";
-import { Button, Dialog, DialogTrigger, Popover } from "react-aria-components";
+import { type FormEvent, useId, useLayoutEffect, useRef, useState } from "react";
+import { Button, Dialog, Popover } from "react-aria-components";
+import { EditorDialogTrigger } from "./EditorDialogTrigger.js";
 import { PopoverError } from "./LinkImagePopover.js";
 
 type EditorView = ThatsWriteEditorInstance["view"];
@@ -50,7 +51,39 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
   const math = hasPlugin(plugins, MATH_BLOCK_PLUGIN_NAME);
   const tasks = hasPlugin(plugins, TASK_LIST_PLUGIN_NAME);
   const code = hasPlugin(plugins, CODE_BLOCK_PLUGIN_NAME);
-  if (!callouts && !tables && !tasks && !math && !code) return null;
+  const hasTools = callouts || tables || tasks || math || code;
+  const available = !!view && hasTools && (!readOnly || tasks);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    if (!available) {
+      // The trigger is disabled or gone. Stay in this editor without opening
+      // the keyboard, and don't steal focus if the host already moved it.
+      const target =
+        view?.dom
+          .closest(".tw-editor")
+          ?.querySelector<HTMLButtonElement>('.tw-mode-btn[aria-pressed="true"]:enabled') ??
+        view?.scrollDOM ??
+        null;
+      returnFocus.current = target;
+      if (target && target.ownerDocument.activeElement === target.ownerDocument.body) {
+        target.focus({ preventScroll: true });
+      }
+      setOpen(false);
+      setError(null);
+      return;
+    }
+    // Read-only progress removes the input and hides all action buttons.
+    const dialog = scrollRef.current;
+    if (readOnly && dialog) {
+      const { activeElement, body } = dialog.ownerDocument;
+      if (activeElement === body || dialog.contains(activeElement)) {
+        dialog.focus({ preventScroll: true });
+      }
+    }
+  }, [open, available, readOnly, view]);
+
+  if (!hasTools) return null;
 
   const progress = tasks && view && open ? getEditorTaskProgress(view) : null;
   const language = code && view && open ? getCodeBlockLanguage(view) : null;
@@ -105,8 +138,8 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
   }
 
   return (
-    <DialogTrigger
-      isOpen={open}
+    <EditorDialogTrigger
+      isOpen={open && available}
       onOpenChange={(next) => {
         returnFocus.current = null;
         setOpen(next);
@@ -116,7 +149,7 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
       <Button
         className="tw-toolbar-btn tw-tools-trigger"
         aria-label={readOnly && tasks ? "任务进度（只读）" : "插件工具"}
-        isDisabled={!view || (readOnly && !tasks)}
+        isDisabled={!available}
       >
         {readOnly && tasks ? (
           <CircleCheck size={16} aria-hidden="true" />
@@ -282,6 +315,6 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
           )}
         </Dialog>
       </Popover>
-    </DialogTrigger>
+    </EditorDialogTrigger>
   );
 }

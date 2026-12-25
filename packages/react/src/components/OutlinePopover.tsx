@@ -7,7 +7,8 @@ import {
 } from "@thatswrite/core";
 import { Link2, ListTree, Search } from "lucide-react";
 import { Fragment, useId, useRef, useState } from "react";
-import { Button, Dialog, DialogTrigger, Popover } from "react-aria-components";
+import { Button, Dialog, Popover } from "react-aria-components";
+import { EditorDialogTrigger } from "./EditorDialogTrigger.js";
 import { PopoverError } from "./LinkImagePopover.js";
 
 type OutlineSource =
@@ -49,7 +50,7 @@ export function OutlinePopover(props: OutlineSource) {
   }
 
   return (
-    <DialogTrigger
+    <EditorDialogTrigger
       isOpen={open}
       onOpenChange={(value) => {
         returnFocus.current = null;
@@ -142,6 +143,6 @@ export function OutlinePopover(props: OutlineSource) {
           </nav>
         </Dialog>
       </Popover>
-    </DialogTrigger>
+    </EditorDialogTrigger>
   );
 }
