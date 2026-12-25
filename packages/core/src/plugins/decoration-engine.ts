@@ -1,5 +1,5 @@
 import { syntaxTree } from "@codemirror/language";
-import type { Extension, Range } from "@codemirror/state";
+import type { EditorSelection, Extension, Range } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -48,8 +48,8 @@ const INLINE_FORMATTED_NODES = new Set([
   "Image",
 ]);
 
-function selectionTouchesRange(view: EditorView, from: number, to: number): boolean {
-  for (const range of view.state.selection.ranges) {
+function selectionTouchesRange(selection: EditorSelection, from: number, to: number): boolean {
+  for (const range of selection.ranges) {
     if (range.empty) {
       if (range.from >= from && range.from <= to) return true;
     } else {
@@ -59,7 +59,11 @@ function selectionTouchesRange(view: EditorView, from: number, to: number): bool
   return false;
 }
 
-function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]): DecorationSet {
+function buildDecorations(
+  view: EditorView,
+  plugins: readonly ThatsWritePlugin[],
+  selection: EditorSelection,
+): DecorationSet {
   const state = view.state;
   const mode: EditorMode = state.field(editorModeField);
   const isPointerSelecting = state.field(pointerSelectingField);
@@ -73,7 +77,7 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
   const activeBackdropDeco = Decoration.mark({ class: "tw-active-node" });
 
   const isPure = mode === "pure";
-  const canReveal = mode === "live" && !isPointerSelecting;
+  const canReveal = mode === "live";
 
   const pluginDecorators = plugins.filter((p) => typeof p.decorateNode === "function");
   const pluginCtx: PluginDecorationContext = {
@@ -82,7 +86,7 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
     isPointerSelecting,
     readOnly,
     canReveal,
-    selectionTouchesRange: (from, to) => selectionTouchesRange(view, from, to),
+    selectionTouchesRange: (from, to) => selectionTouchesRange(selection, from, to),
     hiddenMark,
     syntaxMarkDeco,
     activeBackdropDeco,
@@ -127,7 +131,7 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
           const setext = name.startsWith("Setext");
           const first = doc.lineAt(from);
           const last = doc.lineAt(to);
-          const active = canReveal && selectionTouchesRange(view, first.from, last.to);
+          const active = canReveal && selectionTouchesRange(selection, first.from, last.to);
           const className = mode === "source" ? headingClass + " tw-source-heading" : headingClass;
           const end = Math.min(lastVisibleLine, setext ? last.number - 1 : last.number);
           for (let ln = Math.max(firstVisibleLine, first.number); ln <= end; ln++) {
@@ -190,7 +194,7 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
 
         if (name === "QuoteMark") {
           const line = doc.lineAt(from);
-          const active = canReveal && selectionTouchesRange(view, line.from, line.to);
+          const active = canReveal && selectionTouchesRange(selection, line.from, line.to);
           const markEnd = to < line.to && doc.sliceString(to, to + 1) === " " ? to + 1 : to;
           if (active) {
             decos.push(syntaxMarkDeco.range(from, markEnd));
@@ -223,7 +227,7 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
             decos.push(Decoration.line({ class: cls }).range(line.from));
 
             if ((isFirst || (closed && isLast)) && line.length > 0) {
-              const active = canReveal && selectionTouchesRange(view, line.from, line.to);
+              const active = canReveal && selectionTouchesRange(selection, line.from, line.to);
               if (active) {
                 decos.push(syntaxMarkDeco.range(line.from, line.to));
               } else {
@@ -240,7 +244,7 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
         // Horizontal rules
         if (name === "HorizontalRule") {
           const line = doc.lineAt(from);
-          const active = canReveal && selectionTouchesRange(view, line.from, line.to);
+          const active = canReveal && selectionTouchesRange(selection, line.from, line.to);
           if (active) {
             decos.push(activeBackdropDeco.range(from, to));
             decos.push(syntaxMarkDeco.range(from, to));
@@ -253,7 +257,7 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
         // Task list markers (`[ ]` / `[x]`)
         if (name === "TaskMarker") {
           const line = doc.lineAt(from);
-          const active = canReveal && selectionTouchesRange(view, from, to);
+          const active = canReveal && selectionTouchesRange(selection, from, to);
           const markerText = doc.sliceString(from, to);
           const checked = markerText.toLowerCase() === "[x]";
           if (checked) {
@@ -277,7 +281,7 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
           const text = doc.sliceString(from, to);
           if (text === "-" || text === "*" || text === "+") {
             const line = doc.lineAt(from);
-            const active = canReveal && selectionTouchesRange(view, from, to);
+            const active = canReveal && selectionTouchesRange(selection, from, to);
             // If this list item has a TaskMarker on the same line, hide the bullet marker cleanly
             const lineRest = doc.sliceString(to, line.to);
             if (/^\s+\[[ xX]\]/.test(lineRest)) {
@@ -334,7 +338,7 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
           if (marks.length < 2) return;
           const openMark = marks[0]!;
           const closeMark = marks[marks.length - 1]!;
-          const active = canReveal && selectionTouchesRange(view, from, to);
+          const active = canReveal && selectionTouchesRange(selection, from, to);
 
           if (closeMark.from > openMark.to) {
             decos.push(Decoration.mark({ class: styleClass }).range(openMark.to, closeMark.from));
@@ -357,7 +361,7 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
         if (name === "Link") {
           const target = getLinkTarget(node.node, doc);
           if (!target) return;
-          const active = canReveal && selectionTouchesRange(view, from, to);
+          const active = canReveal && selectionTouchesRange(selection, from, to);
           const { labelFrom: textFrom, labelTo: textTo, href } = target;
           const safe = isSafeUrl(href);
 
@@ -388,7 +392,7 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
           const raw = doc.sliceString(from, to);
           const parsed = parseImageMarkdown(raw);
           if (!parsed) return;
-          const active = canReveal && selectionTouchesRange(view, from, to);
+          const active = canReveal && selectionTouchesRange(selection, from, to);
 
           if (active) {
             decos.push(activeBackdropDeco.range(from, to));
@@ -425,51 +429,114 @@ export function createThreeModeDecorationPlugin(
   return ViewPlugin.fromClass(
     class ThreeModeDecorationView {
       decorations: DecorationSet;
-      private readonly handleMouseUp: () => void;
+      private readonly win: Window;
+      private displayedSelection: EditorSelection;
+      private pointer: number | "mouse" | null = null;
+      private settleTimer?: number;
 
       constructor(readonly view: EditorView) {
-        this.decorations = buildDecorations(view, plugins);
-        this.handleMouseUp = () => {
-          if (this.view.state.field(pointerSelectingField)) {
-            this.view.dispatch({ effects: setPointerSelectingEffect.of(false) });
-          }
-        };
-        window.addEventListener("mouseup", this.handleMouseUp);
+        this.win = view.dom.ownerDocument.defaultView ?? window;
+        this.displayedSelection = view.state.selection;
+        this.decorations = buildDecorations(view, plugins, this.displayedSelection);
+        this.win.addEventListener("pointerup", this.pointerEnd, true);
+        this.win.addEventListener("pointercancel", this.pointerEnd, true);
+        this.win.addEventListener("mouseup", this.mouseEnd, true);
+        this.win.addEventListener("blur", this.finish);
+      }
+
+      private clearGesture() {
+        this.pointer = null;
+        this.win.clearTimeout(this.settleTimer);
+        this.settleTimer = undefined;
+      }
+
+      finish = () => {
+        this.clearGesture();
+        if (this.view.state.field(pointerSelectingField)) {
+          this.view.dispatch({ effects: setPointerSelectingEffect.of(false) });
+        }
+      };
+
+      private pointerEnd = (event: PointerEvent) => {
+        if (event.pointerId === this.pointer) this.finish();
+      };
+
+      private mouseEnd = () => {
+        if (this.pointer === "mouse") this.finish();
+      };
+
+      pointerDown(event: PointerEvent) {
+        // Observe only: scrolling and pinch gestures must not dispatch or reflow.
+        if (!event.isPrimary || event.button !== 0) return;
+        // A native handle can hand off to a tracked pointer before settling.
+        this.clearGesture();
+        this.pointer = event.pointerId;
+      }
+
+      mouseDown(event: MouseEvent) {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey) return;
+        if (this.pointer === null) {
+          this.clearGesture();
+          this.pointer = "mouse";
+        }
+        // CM's mouse selection starts with a collapsed anchor. Keep the
+        // existing geometry even for that first step, until mouseup.
+        const { state } = this.view;
+        if (!state.readOnly && state.field(editorModeField) !== "source") {
+          this.view.dispatch({ effects: setPointerSelectingEffect.of(true) });
+        }
       }
 
       update(update: ViewUpdate) {
-        const modeChanged =
-          update.startState.field(editorModeField) !== update.state.field(editorModeField);
-        const pointerChanged =
-          update.startState.field(pointerSelectingField) !==
-          update.state.field(pointerSelectingField);
-
-        if (
+        const { startState, state } = update;
+        const selecting = state.field(pointerSelectingField);
+        const released = startState.field(pointerSelectingField) && !selecting;
+        const reset =
           update.docChanged ||
-          update.selectionSet ||
+          startState.readOnly !== state.readOnly ||
+          startState.field(editorModeField) !== state.field(editorModeField);
+
+        if (released || reset) this.clearGesture();
+        if (selecting && update.selectionSet) {
+          this.win.clearTimeout(this.settleTimer);
+          // Native handles may have no pointerdown/up pair. Wait for the
+          // selection to settle, but never time out a held primary pointer.
+          if (this.pointer === null) this.settleTimer = this.win.setTimeout(this.finish, 180);
+        }
+        if (!selecting) this.displayedSelection = state.selection;
+        if (
+          reset ||
+          released ||
+          (!selecting && update.selectionSet) ||
           update.viewportChanged ||
-          update.startState.readOnly !== update.state.readOnly ||
-          modeChanged ||
-          pointerChanged ||
-          syntaxTree(update.startState) !== syntaxTree(update.state)
+          syntaxTree(startState) !== syntaxTree(state)
         ) {
-          this.decorations = buildDecorations(update.view, plugins);
+          this.decorations = buildDecorations(update.view, plugins, this.displayedSelection);
         }
       }
 
       destroy() {
-        window.removeEventListener("mouseup", this.handleMouseUp);
+        this.clearGesture();
+        this.win.removeEventListener("pointerup", this.pointerEnd, true);
+        this.win.removeEventListener("pointercancel", this.pointerEnd, true);
+        this.win.removeEventListener("mouseup", this.mouseEnd, true);
+        this.win.removeEventListener("blur", this.finish);
       }
     },
     {
       decorations: (instance) => instance.decorations,
-      eventHandlers: {
-        mousedown(_event, view) {
-          if (view.state.field(editorModeField) === "live") {
-            view.dispatch({ effects: setPointerSelectingEffect.of(true) });
-          }
-          return false;
+      eventObservers: {
+        pointerdown(event) {
+          this.pointerDown(event);
         },
+        mousedown(event) {
+          this.mouseDown(event);
+        },
+        blur() {
+          this.finish();
+        },
+      },
+      eventHandlers: {
         click(event) {
           if (!(event.metaKey || event.ctrlKey)) return false;
           const target = event.target as HTMLElement | null;

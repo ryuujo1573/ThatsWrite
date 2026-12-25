@@ -1,6 +1,36 @@
-import { type EditorView, WidgetType } from "@codemirror/view";
+import { isolateHistory } from "@codemirror/commands";
+import { syntaxTree } from "@codemirror/language";
+import { EditorView, WidgetType } from "@codemirror/view";
 import { formatCommandAnnotation } from "../state/mode-compartment.js";
 import { isSafeUrl } from "../types.js";
+
+function applyTaskChange(view: EditorView, label: HTMLLabelElement, checkbox: HTMLInputElement) {
+  const { state } = view;
+  if (
+    checkbox.disabled ||
+    state.readOnly ||
+    !state.facet(EditorView.editable) ||
+    view.composing ||
+    !label.isConnected ||
+    checkbox.parentNode !== label ||
+    !view.contentDOM.contains(label) ||
+    EditorView.findFromDOM(label) !== view
+  ) {
+    return;
+  }
+
+  // Only the current CM widget and its matching GFM marker may authorize a write.
+  const from = view.posAtDOM(label);
+  const marker = syntaxTree(state).resolve(from + 1);
+  if (marker.name !== "TaskMarker" || marker.from !== from || marker.to !== from + 3) return;
+  const raw = state.doc.sliceString(from, marker.to);
+  if (raw.toLowerCase() !== (checkbox.defaultChecked ? "[x]" : "[ ]")) return;
+  view.dispatch({
+    changes: { from: from + 1, to: from + 2, insert: checkbox.checked ? "x" : " " },
+    selection: state.selection,
+    annotations: [formatCommandAnnotation.of(true), isolateHistory.of("full")],
+  });
+}
 
 export class TaskCheckboxWidget extends WidgetType {
   constructor(
@@ -12,41 +42,49 @@ export class TaskCheckboxWidget extends WidgetType {
     super();
   }
 
-  override eq(other: TaskCheckboxWidget): boolean {
-    return (
-      other.checked === this.checked &&
-      other.markerFrom === this.markerFrom &&
-      other.markerTo === this.markerTo &&
-      other.readOnly === this.readOnly
-    );
+  private taskName(view: EditorView): string {
+    const { doc } = view.state;
+    const line = doc.lineAt(this.markerTo);
+    const text = doc.sliceString(this.markerTo, line.to).trim();
+    return text ? `任务 ${text}` : `第 ${line.number} 行任务`;
+  }
+
+  private sync(checkbox: HTMLInputElement, view: EditorView) {
+    // defaultChecked mirrors the last rendered marker, including on host form reset.
+    if (checkbox.defaultChecked !== this.checked) checkbox.defaultChecked = this.checked;
+    if (checkbox.checked !== this.checked) checkbox.checked = this.checked;
+    const disabled = this.readOnly || !view.state.facet(EditorView.editable);
+    if (checkbox.disabled !== disabled) checkbox.disabled = disabled;
+  }
+
+  // The accessible name depends on the text after the marker. Let CM check it
+  // on redraw even when the marker itself didn't change.
+  override updateDOM(dom: HTMLElement, view: EditorView, previous: this): boolean {
+    if (this.markerFrom !== previous.markerFrom || this.markerTo !== previous.markerTo)
+      return false;
+    const checkbox = dom.querySelector<HTMLInputElement>(".tw-task-checkbox");
+    if (!checkbox || checkbox.getAttribute("aria-label") !== this.taskName(view)) return false;
+    this.sync(checkbox, view);
+    return true;
   }
 
   override toDOM(view: EditorView): HTMLElement {
-    const label = document.createElement("span");
+    const label = view.dom.ownerDocument.createElement("label");
     label.className = "tw-task-checkbox-wrap";
 
-    const checkbox = document.createElement("input");
+    const checkbox = label.ownerDocument.createElement("input");
     checkbox.type = "checkbox";
     checkbox.className = "tw-task-checkbox";
-    checkbox.checked = this.checked;
-    checkbox.disabled = this.readOnly;
-    checkbox.setAttribute("aria-label", this.checked ? "已完成任务" : "未完成任务");
+    checkbox.setAttribute("aria-label", this.taskName(view));
+    this.sync(checkbox, view);
 
-    checkbox.addEventListener("mousedown", (event) => {
-      event.preventDefault();
-    });
-
+    // Label clicks, Space and assistive activation all produce one native change.
     checkbox.addEventListener("change", (event) => {
       event.stopPropagation();
-      if (this.readOnly || view.state.readOnly) {
-        checkbox.checked = this.checked;
-        return;
-      }
-      const nextInsert = this.checked ? "[ ]" : "[x]";
-      view.dispatch({
-        changes: { from: this.markerFrom, to: this.markerTo, insert: nextInsert },
-        annotations: formatCommandAnnotation.of(true),
-      });
+      if (checkbox.checked === checkbox.defaultChecked) return;
+      applyTaskChange(view, label, checkbox);
+      // An accepted change synchronously updates defaultChecked in updateDOM.
+      if (checkbox.checked !== checkbox.defaultChecked) checkbox.checked = checkbox.defaultChecked;
     });
 
     label.appendChild(checkbox);

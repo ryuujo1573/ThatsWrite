@@ -4,6 +4,7 @@ import { Decoration, type DecorationSet, EditorView, WidgetType } from "@codemir
 import type { Parser, SyntaxNode, Tree } from "@lezer/common";
 import { documentSnapshot } from "../markdown/document-snapshot.js";
 import { createBlockPreviewField } from "./block-preview.js";
+import { bindPreviewActivation, unbindPreviewActivation } from "./preview-activation.js";
 
 interface Cell {
   // The hit area includes padding. Typing replaces only the Markdown content.
@@ -136,22 +137,16 @@ function appendInline(
   if (pos < node.to) parent.append(text(pos, node.to));
 }
 
-function makeEditable(view: EditorView, block: HTMLElement) {
+function makeEditable(view: EditorView, block: HTMLElement, scroll: HTMLElement) {
   const button = block.ownerDocument.createElement("button");
   button.type = "button";
   button.className = "tw-table-edit";
   button.textContent = "编辑表格";
   block.appendChild(button);
-  // Keep the browser from moving CM's selection to the widget boundary
-  // (and removing the widget) before the click can identify its target.
-  block.addEventListener("mousedown", (event) => {
-    if (event.button === 0 && (event.target as Element).closest("td, th")) event.preventDefault();
-  });
-  block.addEventListener("click", (event) => {
+  bindPreviewActivation(view, block, scroll, (element, touch) => {
     const { state } = view;
-    if (state.readOnly || view.compositionStarted || !view.contentDOM.contains(block)) return;
-    const cell = (event.target as Element).closest<HTMLTableCellElement>("td, th");
-    if (!cell && event.target !== button) return;
+    const cell = element === button ? null : element.closest<HTMLTableCellElement>("td, th");
+    if (element !== button && (!cell || !scroll.contains(cell))) return;
     // CM may have retained this DOM across an edit before the table. Resolve
     // against the current document, never against offsets captured at mount.
     const from = view.posAtDOM(block);
@@ -162,8 +157,8 @@ function makeEditable(view: EditorView, block: HTMLElement) {
     const target = readGrid(tree, table)?.rows[row]?.[cell?.cellIndex ?? 0];
     if (!target) return;
     const { anchor, head } = target;
-    view.dispatch({ selection: { anchor, head }, scrollIntoView: true });
-    view.focus();
+    // Tapping puts the caret after the content, before any padding or delimiter.
+    return touch ? { anchor: head } : { anchor, head };
   });
 }
 
@@ -206,8 +201,12 @@ class TableWidget extends WidgetType {
         if (cell.content) appendInline(element, cell.content, text);
       });
     });
-    if (!this.readOnly) makeEditable(view, block);
+    if (!this.readOnly) makeEditable(view, block, scroll);
     return block;
+  }
+
+  override destroy(dom: HTMLElement) {
+    unbindPreviewActivation(dom);
   }
 }
 

@@ -46,9 +46,15 @@ export const thatsWriteTheme = EditorView.theme({
     overflow: "auto",
   },
   ".cm-content": {
-    padding: "var(--tw-space-5, 20px) var(--tw-space-6, 24px)",
+    padding: "var(--tw-content-padding, var(--tw-space-5, 20px) var(--tw-space-6, 24px))",
     caretColor: "var(--tw-accent)",
     minHeight: "240px",
+  },
+  // A wide replacement widget must not set a minimum width for every paragraph.
+  ".cm-content.cm-lineWrapping": {
+    minInlineSize: "0",
+    maxInlineSize: "100%",
+    boxSizing: "border-box",
   },
   ".cm-line": {
     padding: "2px 0",
@@ -214,15 +220,27 @@ export const thatsWriteTheme = EditorView.theme({
   ".tw-task-checkbox-wrap": {
     display: "inline-flex",
     alignItems: "center",
+    justifyContent: "center",
     verticalAlign: "middle",
-    marginRight: "6px",
+    inlineSize: "var(--tw-space-6, 24px)",
+    blockSize: "var(--tw-space-6, 24px)",
+    maxBlockSize: "1lh",
+    // Keep the inline box at the control's height. The label occupies the
+    // surrounding leading, never the text or the next line.
+    marginBlock: "calc(-1 * var(--tw-space-1, 4px))",
+    cursor: "pointer",
   },
   ".tw-task-checkbox": {
-    width: "15px",
-    height: "15px",
+    width: "var(--tw-space-4, 16px)",
+    height: "var(--tw-space-4, 16px)",
     accentColor: "var(--tw-accent)",
-    cursor: "pointer",
+    cursor: "inherit",
     margin: "0",
+  },
+  ".tw-task-checkbox-wrap:has(:disabled)": { cursor: "default" },
+  ".tw-task-checkbox:focus-visible": {
+    outline: "2px solid var(--tw-accent)",
+    outlineOffset: "2px",
   },
   ".tw-task-done-line": {
     color: "var(--tw-text-muted)",

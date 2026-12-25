@@ -1,7 +1,7 @@
 import { syntaxTree } from "@codemirror/language";
 import { type EditorState, type Range, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView, type WidgetType } from "@codemirror/view";
-import { editorModeField } from "../state/mode-compartment.js";
+import { editorModeField, pointerSelectingField } from "../state/mode-compartment.js";
 
 interface FenceWidgets {
   widget: WidgetType;
@@ -38,7 +38,7 @@ export function createBlockPreviewField(collect: (state: EditorState) => Decorat
 
   function build(state: EditorState) {
     const blocks = state.field(editorModeField) === "source" ? Decoration.none : collect(state);
-    return { blocks, visible: visibleBlocks(state, blocks) };
+    return { tree: syntaxTree(state), blocks, visible: visibleBlocks(state, blocks) };
   }
 
   return StateField.define<ReturnType<typeof build>>({
@@ -48,13 +48,21 @@ export function createBlockPreviewField(collect: (state: EditorState) => Decorat
       if (
         tr.docChanged ||
         state.readOnly !== startState.readOnly ||
-        state.field(editorModeField) !== startState.field(editorModeField) ||
-        syntaxTree(state) !== syntaxTree(startState)
+        state.field(editorModeField) !== startState.field(editorModeField)
       )
         return build(state);
-      if (!tr.selection || state.readOnly || !value.blocks.size) return value;
+      // Hold the actual previous display, including already open source blocks.
+      // If incremental parsing advanced mid-drag, collect its latest tree once on release.
+      if (state.field(pointerSelectingField, false)) return value;
+      if (syntaxTree(state) !== value.tree) return build(state);
+      if (
+        (!tr.selection && !startState.field(pointerSelectingField, false)) ||
+        state.readOnly ||
+        !value.blocks.size
+      )
+        return value;
       const visible = visibleBlocks(state, value.blocks);
-      return visible === value.visible ? value : { blocks: value.blocks, visible };
+      return visible === value.visible ? value : { ...value, visible };
     },
     provide: (field) => EditorView.decorations.from(field, (value) => value.visible),
   });

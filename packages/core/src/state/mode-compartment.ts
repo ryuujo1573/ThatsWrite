@@ -1,4 +1,4 @@
-import { Annotation, Compartment, StateEffect, StateField } from "@codemirror/state";
+import { Annotation, Compartment, StateEffect, StateField, Transaction } from "@codemirror/state";
 import type { EditorMode } from "../types.js";
 
 export const setEditorModeEffect = StateEffect.define<EditorMode>();
@@ -37,20 +37,27 @@ export function createEditorModeField(initialMode: EditorMode) {
 export const editorModeField = createEditorModeField("pure");
 
 /**
- * Tracks whether the user is currently drag-selecting with the pointer.
- * In Live Preview mode, node marker expansion is paused during drag selection
- * to avoid layout jumps while sweeping across formatted spans.
+ * Decide before block decorations are computed so the first drag transaction
+ * cannot change the geometry underneath the native selection.
  */
 export const pointerSelectingField = StateField.define<boolean>({
   create() {
     return false;
   },
   update(value, tr) {
+    if (tr.docChanged || tr.reconfigured || tr.effects.some((e) => e.is(setEditorModeEffect))) {
+      return false;
+    }
+    if (tr.startState.readOnly || tr.startState.field(editorModeField) === "source") return false;
     for (const effect of tr.effects) {
       if (effect.is(setPointerSelectingEffect)) {
         return effect.value;
       }
     }
-    return value;
+    if (!tr.selection) return value;
+    // Native selection handles can report plain "select" without a pointer
+    // event. Keyboard movement requests scrolling, widget commands set no tag.
+    const native = tr.annotation(Transaction.userEvent) === "select" && !tr.scrollIntoView;
+    return (tr.isUserEvent("select.pointer") || native) && (value || !tr.selection.main.empty);
   },
 });

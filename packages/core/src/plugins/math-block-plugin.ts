@@ -1,5 +1,6 @@
 import { type EditorView, WidgetType } from "@codemirror/view";
 import { createFencePreviewField } from "./block-preview.js";
+import { bindPreviewActivation, unbindPreviewActivation } from "./preview-activation.js";
 import type { ThatsWritePlugin } from "../types.js";
 
 export const MATH_BLOCK_PLUGIN_NAME = "math-block";
@@ -72,13 +73,6 @@ class MathBlockWidget extends WidgetType {
     block.appendChild(content);
     const unmount = mountContent(content, this.source, () => view.requestMeasure());
 
-    const edit = () => {
-      if (view.state.readOnly || !view.contentDOM.contains(block)) return;
-      // A preceding edit may have moved this widget without replacing its DOM.
-      const opening = view.state.doc.lineAt(view.posAtDOM(block));
-      view.dispatch({ selection: { anchor: opening.to + 1 }, scrollIntoView: true });
-      view.focus();
-    };
     if (this.kind === "editable") {
       const button = doc.createElement("button");
       button.type = "button";
@@ -86,18 +80,21 @@ class MathBlockWidget extends WidgetType {
       button.textContent = "编辑";
       button.setAttribute("aria-label", "编辑公式源码");
       block.appendChild(button);
-      block.addEventListener("click", edit);
+      bindPreviewActivation(view, block, content, (target, touch) => {
+        if (touch && !button.contains(target)) return;
+        // A preceding edit may have moved this widget without replacing its DOM.
+        const opening = view.state.doc.lineAt(view.posAtDOM(block));
+        return { anchor: opening.to + 1 };
+      });
     } else if (this.kind === "preview") {
       block.classList.add("tw-math-preview");
     }
-    cleanups.set(block, () => {
-      block.removeEventListener("click", edit);
-      unmount();
-    });
+    cleanups.set(block, unmount);
     return block;
   }
 
   override destroy(dom: HTMLElement): void {
+    unbindPreviewActivation(dom);
     cleanups.get(dom)?.();
     cleanups.delete(dom);
   }
