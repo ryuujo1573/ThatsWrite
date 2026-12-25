@@ -1,5 +1,10 @@
 import { copyCodeText, type EditorMode } from "@thatswrite/core";
-import { ThatsWriteEditor, ThatsWriteView, useModeStorage } from "@thatswrite/react";
+import {
+  SuspendEditorPopovers,
+  ThatsWriteEditor,
+  ThatsWriteView,
+  useModeStorage,
+} from "@thatswrite/react";
 import {
   Check,
   ChevronDown,
@@ -20,7 +25,7 @@ import {
   Sun,
   Unlock,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Dialog, Modal, ModalOverlay } from "react-aria-components";
 import { useMedia, useWritingViewport } from "./viewport.js";
 import { DUAL_SECONDARY_DOC, SAMPLE_DOCS } from "./sample-docs.js";
@@ -76,6 +81,7 @@ export function App() {
   const wide = useMedia("(min-width: 1120px)");
   const [sheet, setSheet] = useState<"plugins" | "raw" | "options" | null>(null);
   const [secondary, setSecondary] = useState(false);
+  const workspace = useRef<HTMLDivElement>(null);
   const panelOpen = sheets ? sheet === "plugins" : (panel ?? (wide && layout === "edit"));
   const panelButton = useRef<HTMLButtonElement>(null);
   const sheetTrigger = useRef<HTMLElement | null>(null);
@@ -83,7 +89,15 @@ export function App() {
   const [showRaw, setShowRaw] = useState(false);
   const [copied, setCopied] = useState<"ready" | "success" | "failed">("ready");
   const copyRequest = useRef(0);
-  const lineCount = useMemo(() => (markdown ? markdown.split("\n").length : 0), [markdown]);
+  // Both editors stay mounted when the workspace narrows. All backup actions
+  // must refer to the same draft as the selected pane, even after a resize.
+  const notes = layout === "dual" && secondary;
+  const targetId = notes ? "side-notes" : activeDoc.id;
+  const targetText = notes ? secondaryMarkdown : markdown;
+  const targetName = notes ? "侧边速记" : "主稿";
+  const sourceTitle = layout === "dual" ? `${targetName}源码` : "原始 Markdown";
+  const copyLabel = layout === "dual" ? (notes ? "复制速记" : "复制主稿") : "复制源码";
+  const lineCount = useMemo(() => (targetText ? targetText.split("\n").length : 0), [targetText]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -96,17 +110,17 @@ export function App() {
     }
   }, [theme]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setCopied("ready");
     return () => {
       copyRequest.current++;
     };
-  }, [activeDoc.id, markdown]);
+  }, [targetId, targetText]);
 
   async function copyMarkdown() {
     const request = ++copyRequest.current;
     setCopied("ready");
-    const ok = await copyCodeText(markdown);
+    const ok = await copyCodeText(targetText);
     if (request === copyRequest.current) setCopied(ok ? "success" : "failed");
   }
 
@@ -127,7 +141,10 @@ export function App() {
 
   function chooseLayout(next: ViewLayout) {
     setLayout(next);
-    setSecondary(next !== "edit");
+    // Match the workspace container query. A short landscape viewport can
+    // still fit two editors, even when its header uses the compact picker.
+    const width = workspace.current?.clientWidth;
+    setSecondary(next !== "edit" && (width ? width <= 735 : compact));
   }
 
   function openSheet(name: NonNullable<typeof sheet>, trigger: HTMLElement) {
@@ -184,37 +201,45 @@ export function App() {
     </button>
   );
   const copyButton = (
-    <button type="button" className="pg-button" onClick={copyMarkdown}>
+    <button
+      type="button"
+      className="pg-button"
+      onClick={copyMarkdown}
+      aria-label={layout === "dual" ? `复制${targetName}源码` : undefined}
+    >
       {copied === "success" ? (
         <Check size={14} aria-hidden="true" />
       ) : (
         <Copy size={14} aria-hidden="true" />
       )}
       <span aria-live="polite">
-        {copied === "success" ? "已复制" : copied === "failed" ? "复制失败" : "复制源码"}
+        {copied === "success" ? "已复制" : copied === "failed" ? "复制失败" : copyLabel}
       </span>
     </button>
   );
-  const resetButton = !readOnly && activeDoc.id !== "blank" && markdown !== activeDoc.content && (
-    <button
-      type="button"
-      className="pg-button"
-      onClick={() => {
-        setMarkdown(activeDoc.content);
-        setSheet(null);
-      }}
-    >
-      <RotateCcw size={14} aria-hidden="true" />
-      重置示例
-    </button>
-  );
+  const resetButton = !notes &&
+    !readOnly &&
+    activeDoc.id !== "blank" &&
+    markdown !== activeDoc.content && (
+      <button
+        type="button"
+        className="pg-button"
+        onClick={() => {
+          setMarkdown(activeDoc.content);
+          setSheet(null);
+        }}
+      >
+        <RotateCcw size={14} aria-hidden="true" />
+        {layout === "dual" ? "重置主稿示例" : "重置示例"}
+      </button>
+    );
   const sourceButton = (
     <button
       type="button"
       className="pg-button"
       onClick={(event) => (sheets ? openSheet("raw", event.currentTarget) : setShowRaw(!showRaw))}
       aria-expanded={sheets ? sheet === "raw" : showRaw}
-      aria-label="查看原始 Markdown（SSOT）"
+      aria-label={layout === "dual" ? `查看${sourceTitle}` : "查看原始 Markdown（SSOT）"}
     >
       <Code2 size={16} aria-hidden="true" /> 原始 Markdown
       {!sheets &&
@@ -226,14 +251,15 @@ export function App() {
     </button>
   );
   const raw = (
-    <section className="pg-raw" tabIndex={0} aria-label="原始 Markdown">
-      <pre className="playground-ssot-pre">{markdown}</pre>
+    <section className="pg-raw" tabIndex={0} aria-label={sourceTitle}>
+      <pre key={targetId} className="playground-ssot-pre">
+        {targetText}
+      </pre>
     </section>
   );
-  const sheetName =
-    sheet === "plugins" ? "插件库" : sheet === "raw" ? "原始 Markdown" : "工作台选项";
+  const sheetName = sheet === "plugins" ? "插件库" : sheet === "raw" ? sourceTitle : "工作台选项";
   const activeLayout = layouts.find((entry) => entry.id === layout)!;
-  return (
+  const workbench = (
     <div className="playground" ref={shell}>
       <header className="pg-header">
         <a
@@ -280,7 +306,10 @@ export function App() {
             <select
               aria-label="视图模式"
               value={layout}
-              onChange={(event) => chooseLayout(event.target.value as ViewLayout)}
+              onChange={(event) => {
+                const next = layouts.find((item) => item.id === event.target.value);
+                if (next) chooseLayout(next.id);
+              }}
             >
               {layouts.map(({ id, name }) => (
                 <option key={id} value={id}>
@@ -345,7 +374,7 @@ export function App() {
       </header>
       <main className="pg-main" data-layout={layout} data-library={panelOpen}>
         {!sheets && panelOpen && library}
-        <div className="pg-workspace">
+        <div className="pg-workspace" ref={workspace}>
           {layout !== "edit" && (
             <div className="pg-pane-picker" role="group" aria-label="当前窗格">
               <button
@@ -367,7 +396,11 @@ export function App() {
             </div>
           )}
           <div className="pg-panes" data-secondary={secondary}>
-            <section className="pg-primary">
+            <section
+              className="pg-primary"
+              onFocusCapture={() => setSecondary(false)}
+              onPointerDownCapture={() => setSecondary(false)}
+            >
               <div className="pg-caption">
                 <span>
                   {layout === "edit"
@@ -393,7 +426,11 @@ export function App() {
               />
             </section>
             {layout === "split" && (
-              <section className="pg-secondary">
+              <section
+                className="pg-secondary"
+                onFocusCapture={() => setSecondary(true)}
+                onPointerDownCapture={() => setSecondary(true)}
+              >
                 <div className="pg-caption">只读预览</div>
                 <div className="pg-read-scroll" role="region" aria-label="滚动预览" tabIndex={0}>
                   <ThatsWriteView value={markdown} plugins={plugins} ariaLabel="只读渲染视图" />
@@ -401,7 +438,11 @@ export function App() {
               </section>
             )}
             {layout === "dual" && (
-              <section className="pg-secondary">
+              <section
+                className="pg-secondary"
+                onFocusCapture={() => setSecondary(true)}
+                onPointerDownCapture={() => setSecondary(true)}
+              >
                 <div className="pg-caption">侧边速记 · 编辑模式联动</div>
                 <ThatsWriteEditor
                   value={secondaryMarkdown}
@@ -423,7 +464,11 @@ export function App() {
         <div className="pg-facts">
           <span className="pg-mode">{readOnly ? "只读" : MODE_LABELS[currentMode]}</span>
           <span className="pg-kernel">
-            {plugins.length ? `${plugins.length} 个插件` : "纯 CommonMark + GFM"}
+            {layout === "dual"
+              ? targetName
+              : plugins.length
+                ? `${plugins.length} 个插件`
+                : "纯 CommonMark + GFM"}
           </span>
           <span>{lineCount} 行</span>
         </div>
@@ -462,7 +507,10 @@ export function App() {
                     raw
                   ) : (
                     <div className="pg-options">
-                      <p>草稿只留在当前页面，刷新或关闭前请复制源码。</p>
+                      <p>
+                        {layout === "dual" ? `当前为${targetName}。两份草稿需分别复制。` : ""}
+                        草稿只留在当前页面，刷新或关闭前请复制源码。
+                      </p>
                       {lockButton}
                       {themeButton}
                       {copyButton}
@@ -477,5 +525,8 @@ export function App() {
         </ModalOverlay>
       )}
     </div>
+  );
+  return (
+    <SuspendEditorPopovers value={sheets && sheet !== null}>{workbench}</SuspendEditorPopovers>
   );
 }

@@ -541,10 +541,6 @@
     .pg-header .pg-button {
       padding-inline: var(--tw-space-2);
     }
-    .pg-layout span,
-    .pg-header .pg-action-label {
-      display: none;
-    }
     .pg-caption {
       flex-basis: var(--tw-space-8);
     }
@@ -555,6 +551,21 @@
     }
     .pg-samples select {
       font-size: 16px;
+    }
+  }
+
+  @media (max-width: 959px) {
+    .pg-layout span,
+    .pg-header .pg-action-label {
+      display: none;
+    }
+  }
+
+  @media (min-width: 960px) and (max-width: 1119px) and (pointer: fine) and (not (any-pointer: coarse)) {
+    .pg-header .pg-button,
+    .pg-header .pg-samples select {
+      min-height: var(--tw-space-8);
+      min-width: var(--tw-space-8);
     }
   }
 
@@ -606,7 +617,7 @@
     }
     .pg-samples select {
       width: 100%;
-      max-width: 260px;
+      flex: 1;
       text-overflow: ellipsis;
     }
     .pg-status .pg-button {

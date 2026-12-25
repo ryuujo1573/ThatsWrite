@@ -2,7 +2,7 @@ import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
-import { SAMPLE_DOCS } from "./sample-docs.js";
+import { DUAL_SECONDARY_DOC, SAMPLE_DOCS } from "./sample-docs.js";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -53,6 +53,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
   else Reflect.deleteProperty(navigator, "clipboard");
   host.remove();
@@ -95,7 +96,149 @@ const raw = () => host.querySelector(".playground-ssot-pre")?.textContent;
 const toggleRaw = () => click(".pg-status button[aria-expanded]");
 const main = SAMPLE_DOCS[0]!.content;
 
+function chooseDual() {
+  const select = host.querySelector<HTMLSelectElement>(".pg-layout-picker select")!;
+  act(() => {
+    select.value = "dual";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
 describe("Plugin workbench", () => {
+  it.each([
+    [".tw-tools-trigger", ".pg-plugins"],
+    [".tw-outline-trigger", 'button[aria-label="工作台选项"]'],
+    ['button[aria-label="插入链接"]', ".pg-status button[aria-expanded]"],
+    [".tw-toolbar-btn-hl", ".pg-plugins"],
+  ])(
+    "dismisses %s before opening the host sheet and does not reopen it on return",
+    (trigger, sheet) => {
+      width = 390;
+      height = 844;
+      load();
+      const original = content();
+      click(trigger);
+      expect(document.querySelector(".tw-popover")).toBeTruthy();
+      click(sheet);
+      expect(document.querySelector(".pg-sheet")).toBeTruthy();
+      expect(document.querySelector(".tw-popover")).toBeNull();
+      expect(host.querySelector(trigger)?.getAttribute("aria-expanded")).toBe("false");
+      act(() =>
+        document
+          .querySelector<HTMLButtonElement>(
+            '.pg-sheet [aria-label="关闭"], .pg-sheet [aria-label="收起插件库"]',
+          )!
+          .click(),
+      );
+      expect(document.querySelector(".pg-sheet, .tw-popover")).toBeNull();
+      expect(content()).toBe(original);
+      click(trigger);
+      expect(document.querySelector(".tw-popover")).toBeTruthy();
+    },
+  );
+
+  it("backs up the visible notes from all mobile actions, ignoring late results on the main pane", async () => {
+    width = 390;
+    height = 844;
+    const requests: Array<() => void> = [];
+    const writeText = vi.fn(() => new Promise<void>((resolve) => requests.push(resolve)));
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    load("blank");
+    chooseDual();
+    const dialog = () => document.querySelector<HTMLElement>(".pg-sheet-content")!;
+    const copy = ".pg-status .pg-button";
+    click(copy);
+    expect(writeText).toHaveBeenLastCalledWith(DUAL_SECONDARY_DOC);
+    expect(host.querySelector(".pg-facts")?.textContent).toContain(
+      `${DUAL_SECONDARY_DOC.split("\n").length} 行`,
+    );
+    click('button[aria-label="工作台选项"]');
+    act(() =>
+      dialog().querySelector<HTMLButtonElement>('button[aria-label="复制侧边速记源码"]')!.click(),
+    );
+    act(() => dialog().querySelector<HTMLButtonElement>("button[aria-expanded]")!.click());
+    expect(dialog().querySelector("pre")?.textContent).toBe(DUAL_SECONDARY_DOC);
+    act(() =>
+      dialog().querySelector<HTMLButtonElement>('button[aria-label="复制侧边速记源码"]')!.click(),
+    );
+    expect(writeText.mock.calls).toEqual(Array(3).fill([DUAL_SECONDARY_DOC]));
+    act(() => dialog().querySelector<HTMLButtonElement>('button[aria-label="关闭"]')!.click());
+    click(".pg-pane-picker button");
+    await act(async () => requests.forEach((resolve) => resolve()));
+    expect(host.querySelector(copy)?.textContent).toBe("复制主稿");
+    click(copy);
+    expect(writeText).toHaveBeenLastCalledWith("");
+    await act(async () => requests[3]!());
+    expect(host.querySelector(copy)?.textContent).toBe("已复制");
+    click(".pg-pane-picker button:last-child");
+    expect(host.querySelector(copy)?.textContent).toBe("复制速记");
+  });
+
+  it("never offers to reset a hidden main draft while viewing notes", () => {
+    width = 320;
+    load();
+    click(".tw-task-checkbox:not(:checked)");
+    chooseDual();
+    const showOptions = () => click('button[aria-label="工作台选项"]');
+    const menu = () => document.querySelector(".pg-options")!;
+    showOptions();
+    expect(menu().textContent).not.toContain("重置");
+    act(() =>
+      document.querySelector<HTMLButtonElement>('.pg-sheet button[aria-label="关闭"]')!.click(),
+    );
+    click(".pg-pane-picker button");
+    showOptions();
+    expect(menu().textContent).toContain("重置主稿示例");
+    act(() => menu().querySelector<HTMLButtonElement>("button[aria-expanded]")!.click());
+    expect(document.querySelector(".pg-raw pre")?.textContent).toBe(main.replace("- [ ]", "- [x]"));
+  });
+
+  it("keeps the most recently focused pane selected for narrowing, source and copy", () => {
+    load();
+    toggleRaw();
+    click('button[aria-label="双实例联动"]');
+    const selected = () => host.querySelector(".pg-panes")?.getAttribute("data-secondary");
+    expect(selected()).toBe("false");
+    act(() => host.querySelector<HTMLElement>(".pg-secondary .cm-content")!.focus());
+    expect(selected()).toBe("true");
+    expect(raw()).toBe(DUAL_SECONDARY_DOC);
+    expect(host.querySelector(".pg-status .pg-button")?.textContent).toBe("复制速记");
+    act(() => content().focus());
+    expect(selected()).toBe("false");
+    expect(raw()).toBe(main);
+    act(() => host.querySelector<HTMLElement>(".pg-secondary .cm-content")!.focus());
+    choose("blank");
+    expect(selected()).toBe("false");
+    expect(raw()).toBe("");
+  });
+
+  it("uses the actual workspace width to choose a starting pane in a shallow window", () => {
+    width = 844;
+    height = 390;
+    load("blank");
+    Object.defineProperty(host.querySelector(".pg-workspace"), "clientWidth", { value: 828 });
+    chooseDual();
+    expect(host.querySelector(".pg-panes")?.getAttribute("data-secondary")).toBe("false");
+  });
+
+  it("tracks keyboard height without overriding a pinch-zoomed viewport", async () => {
+    const viewport = Object.assign(new EventTarget(), { height: 844, scale: 1 });
+    vi.stubGlobal("visualViewport", viewport);
+    load("blank");
+    const visible = () =>
+      host.querySelector<HTMLElement>(".playground")!.style.getPropertyValue("--pg-visible-height");
+    expect(visible()).toBe("844px");
+    for (const [height, scale, value] of [
+      [383.7, 1, "384px"],
+      [244, 1.5, ""],
+      [844, 1, "844px"],
+    ] as const) {
+      Object.assign(viewport, { height, scale });
+      viewport.dispatchEvent(new Event("resize"));
+      await vi.waitFor(() => expect(visible()).toBe(value));
+    }
+  });
+
   it("keeps a single editor across small-screen pane switches and modal overlays", () => {
     width = 390;
     height = 844;
@@ -224,6 +367,8 @@ describe("Plugin workbench", () => {
     click('.pg-secondary button[data-mode="source"]');
     expect(host.querySelectorAll('.tw-editor[data-mode="source"]')).toHaveLength(2);
     expect(host.querySelector(".pg-mode")?.textContent).toBe("源代码");
+    expect(raw()).toBe(DUAL_SECONDARY_DOC);
+    act(() => original.focus());
     expect(raw()).toBe(changed);
     click('button[aria-label="编辑"]');
     expect(content()).toBe(original);
