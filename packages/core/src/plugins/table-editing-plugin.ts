@@ -5,8 +5,13 @@ import { Decoration, EditorView, keymap } from "@codemirror/view";
 import type { Tree } from "@lezer/common";
 import { preservesBlockNeighbors } from "../markdown/block-boundaries.js";
 import { documentSnapshot } from "../markdown/document-snapshot.js";
-import { editorModeField, formatCommandAnnotation } from "../state/mode-compartment.js";
+import {
+  editorModeField,
+  formatCommandAnnotation,
+  pointerSelectingField,
+} from "../state/mode-compartment.js";
 import type { ThatsWritePlugin } from "../types.js";
+import { createTableControls } from "./table-controls.js";
 import { readGrid, tablePreviewField } from "./table-preview.js";
 
 export const TABLE_EDITING_PLUGIN_NAME = "table-editing";
@@ -56,6 +61,21 @@ function emptyRow(columns: number): string {
   return "|" + "  |".repeat(columns);
 }
 
+function appendAtBoundary(view: EditorView, from: number, insert: string, anchor: number) {
+  const change = view.state.update({
+    changes: { from, insert },
+    selection: { anchor },
+    annotations: [formatCommandAnnotation.of(true), isolateHistory.of("full")],
+    scrollIntoView: true,
+  });
+  if (!change.docChanged) return false;
+  // CM otherwise derives the redo cursor by mapping the original selection,
+  // which may be far from the appended text. Record the target as the first
+  // post-edit selection in the same view update, with only one history change.
+  view.dispatch([change, change.state.update({ selection: change.newSelection })]);
+  return true;
+}
+
 function isTableKey(event: KeyboardEvent) {
   return (
     !event.altKey && !event.metaKey && !event.ctrlKey && !event.isComposing && event.keyCode !== 229
@@ -72,8 +92,7 @@ function editableCell(view: EditorView) {
   return locate(state, documentSnapshot(state).tree);
 }
 
-function moveCell(view: EditorView, backwards: boolean): boolean {
-  const current = editableCell(view);
+function moveCell(view: EditorView, backwards: boolean, current = editableCell(view)): boolean {
   if (!current) return false;
   const { row, column, rows, columns, table, first } = current;
   const step = backwards ? -1 : 1;
@@ -87,14 +106,55 @@ function moveCell(view: EditorView, backwards: boolean): boolean {
 
   const indent = view.state.doc.sliceString(first.from, table.from);
   const prefix = "\n" + indent;
-  view.dispatch({
-    changes: { from: table.to, insert: prefix + emptyRow(columns) },
-    selection: { anchor: table.to + prefix.length + 2 },
-    annotations: [formatCommandAnnotation.of(true), isolateHistory.of("full")],
-    scrollIntoView: true,
-  });
-  return true;
+  return appendAtBoundary(view, table.to, prefix + emptyRow(columns), table.to + prefix.length + 2);
 }
+
+function controlState(state: EditorState) {
+  if (
+    state.readOnly ||
+    !state.facet(EditorView.editable) ||
+    state.field(editorModeField) === "source" ||
+    state.selection.ranges.length !== 1
+  )
+    return null;
+  // Panel updates run on typing. Use the incremental tree and wait for CM to
+  // finish the block rather than taking a full document snapshot on each edit.
+  const current = locate(state, syntaxTree(state));
+  if (!current) return null;
+  const { row, column, rows, columns, table } = current;
+  if (table.to !== state.doc.lineAt(table.to).to) return null;
+  return {
+    first: row === 0 && column === 0,
+    last: row === rows.length - 1 && column === columns - 1,
+    atEnd: table.to === state.doc.length,
+  };
+}
+
+const tableControls = createTableControls(controlState, (view, action) => {
+  if (view.state.field(pointerSelectingField, false)) return false;
+  const current = editableCell(view);
+  if (!current) return false;
+  const { row, column, rows, columns, table } = current;
+  if (action === "previous") return moveCell(view, true, current);
+  if (action === "next" || action === "append") {
+    // An old "next" activation must never silently become an append.
+    const last = row === rows.length - 1 && column === columns - 1;
+    return last === (action === "append") && moveCell(view, false, current);
+  }
+  const { doc } = view.state;
+  if (action === "exit") {
+    if (table.to >= doc.length) return false;
+    const next = doc.lineAt(table.to + 1);
+    // Prefer the second blank line if there is one so subsequent typing
+    // leaves a paragraph separator after the GFM table.
+    const following = next.number < doc.lines ? doc.line(next.number + 1) : null;
+    const anchor = !next.length && following?.length === 0 ? following.from : next.from;
+    view.dispatch({ selection: { anchor }, scrollIntoView: true });
+    return true;
+  }
+  if (table.to !== doc.length) return false;
+  return appendAtBoundary(view, table.to, "\n\n", table.to + 2);
+});
 
 /** Insert at the caret or replace exactly the selected text, with blank block separators. */
 export function insertTable(view: EditorView): boolean {
@@ -154,6 +214,7 @@ export function tableEditingPlugin(): ThatsWritePlugin {
     cmExtensions: [
       enabled.of(true),
       tablePreviewField,
+      tableControls,
       // simplifySelection consumes Escape before CM's fallback can enable
       // Tab focus mode. Observe the selection first and let CM collapse it.
       EditorView.domEventObservers({

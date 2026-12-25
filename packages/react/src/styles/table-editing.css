@@ -1,4 +1,62 @@
 @layer thatswrite.editor {
+  .tw-table-controls {
+    display: none;
+  }
+
+  /* CodeMirror adds a border to the panel group even if its only child is hidden. */
+  @media not all and (any-pointer: coarse) {
+    .cm-panels-top:has(> .tw-table-controls:only-child) {
+      display: none;
+    }
+  }
+
+  @media (any-pointer: coarse) {
+    .tw-table-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--tw-space-1);
+      padding: var(--tw-space-1) var(--tw-space-2);
+      background-color: var(--tw-surface-toolbar);
+      color: var(--tw-text-primary);
+      font: var(--tw-font-size-sm) / 1.5 var(--tw-font-sans);
+    }
+
+    .tw-table-controls button {
+      flex: 1 1 0;
+      min-inline-size: 0;
+      max-inline-size: calc(3 * var(--tw-space-8));
+      min-block-size: calc(var(--tw-space-8) + var(--tw-space-3));
+      padding: var(--tw-space-1);
+      border: 1px solid var(--tw-border-default);
+      border-radius: var(--tw-radius-md);
+      background-color: var(--tw-surface);
+      color: inherit;
+      cursor: pointer;
+      font: inherit;
+    }
+
+    .tw-table-controls .tw-table-exit {
+      flex-grow: 1.5;
+      color: var(--tw-accent-text);
+    }
+
+    .tw-table-controls button:disabled {
+      color: var(--tw-text-muted);
+      background-color: var(--tw-surface-toolbar);
+      cursor: default;
+    }
+
+    .tw-table-controls button:enabled:active {
+      background-color: var(--tw-surface-active);
+    }
+
+    .tw-table-controls button:focus-visible {
+      outline: 2px solid var(--tw-accent);
+      outline-offset: -2px;
+    }
+  }
+
   .tw-table-preview {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
