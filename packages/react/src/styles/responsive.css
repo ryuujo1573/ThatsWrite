@@ -1,0 +1,134 @@
+@layer thatswrite.utilities {
+  .tw-editor,
+  .tw-view {
+    min-inline-size: 0;
+  }
+
+  .tw-editor-body {
+    container: tw-body / inline-size;
+  }
+
+  .tw-editor {
+    /* Keep sticky CodeMirror panels below the host's overlays and popovers. */
+    isolation: isolate;
+  }
+
+  @container tw-body (max-width: 360px) {
+    .tw-math-block {
+      padding-inline: var(--tw-space-1);
+      gap: var(--tw-space-1);
+    }
+    .tw-math-edit {
+      padding-inline: var(--tw-space-1);
+    }
+    .tw-math-content math {
+      font-size: 0.92rem;
+    }
+  }
+
+  @container tw-body (max-width: 480px) {
+    .cm-editor {
+      --tw-content-padding: var(--tw-space-3) var(--tw-space-4);
+    }
+  }
+
+  .tw-toolbar-controls {
+    scroll-padding-inline: var(--tw-space-2);
+    overscroll-behavior-y: auto;
+  }
+
+  /* A soft edge indicates that the strip can scroll without hiding the focus ring. */
+  .tw-toolbar-controls[data-overflow-end="true"]:not(:focus-within) {
+    mask-image: linear-gradient(to left, transparent, currentColor var(--tw-space-3));
+  }
+  .tw-toolbar-controls[data-overflow-start="true"]:not(:focus-within) {
+    mask-image: linear-gradient(to right, transparent, currentColor var(--tw-space-3));
+  }
+  .tw-toolbar-controls[data-overflow-start="true"][data-overflow-end="true"]:not(:focus-within) {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      currentColor var(--tw-space-3),
+      currentColor calc(100% - var(--tw-space-3)),
+      transparent
+    );
+  }
+  .tw-toolbar-controls :focus-visible {
+    outline-offset: -2px;
+  }
+
+  /* Use the actual editor width, including split panes inside a wide host. */
+  @container tw-toolbar (max-width: 504px) {
+    .tw-format-strip {
+      flex: 1 0 100%;
+    }
+    .tw-editor[data-readonly="true"] .tw-format-strip {
+      display: none;
+    }
+    .tw-toolbar-btn,
+    .tw-mode-btn,
+    .tw-heading-select {
+      min-inline-size: var(--tw-space-8);
+      min-block-size: var(--tw-space-8);
+    }
+  }
+
+  @container tw-toolbar (min-width: 280px) and (max-width: 504px) {
+    .tw-mode-btn[aria-pressed="true"] .tw-mode-label {
+      display: inline;
+    }
+  }
+
+  @container tw-toolbar (min-width: 332px) and (max-width: 504px) {
+    .tw-tool-label {
+      display: inline;
+    }
+  }
+
+  /* Keep touch targets available when a tablet also reports a mouse or trackpad. */
+  @media (any-pointer: coarse) {
+    .tw-toolbar {
+      gap: var(--tw-space-1);
+      padding: var(--tw-space-1) var(--tw-space-2);
+    }
+    .tw-toolbar-btn,
+    .tw-mode-btn,
+    .tw-heading-select,
+    .tw-mode-hint-dismiss,
+    .tw-outline-item button,
+    .tw-tools button,
+    .tw-popover button,
+    .tw-form-input,
+    .tw-math-edit,
+    .tw-tree-edit-btn,
+    .tw-table-edit,
+    .tw-code-copy {
+      min-inline-size: 40px;
+      min-block-size: 40px;
+    }
+    .tw-toolbar-btn svg,
+    .tw-mode-btn svg {
+      width: var(--tw-space-4);
+      height: var(--tw-space-4);
+    }
+    .tw-editor-body,
+    .tw-form-input,
+    .tw-heading-select,
+    .tw-tools input {
+      --tw-font-size-body: 16px;
+      font-size: var(--tw-font-size-body);
+    }
+    .tw-tools input {
+      min-block-size: 40px;
+    }
+    .tw-popover-dialog {
+      scroll-padding-block: var(--tw-space-4);
+    }
+  }
+
+  @media (forced-colors: active) {
+    .tw-toolbar-controls[data-overflow-end][data-overflow-start]:not(:focus-within) {
+      mask-image: none;
+    }
+  }
+}

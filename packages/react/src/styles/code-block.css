@@ -27,6 +27,12 @@
     border-start-end-radius: 0;
   }
 
+  .tw-view .tw-code-block pre > code {
+    display: block;
+    inline-size: max-content;
+    min-inline-size: 100%;
+  }
+
   .tw-code-copy {
     display: inline-flex;
     align-items: center;

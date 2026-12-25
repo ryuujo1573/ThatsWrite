@@ -59,7 +59,11 @@
     padding-block-start: var(--tw-space-1);
   }
 
-  .tw-tools section + section {
+  .tw-tools .tw-task-options[hidden] {
+    display: none;
+  }
+
+  .tw-tools section:not([hidden]) + section {
     margin-top: var(--tw-space-3);
     padding-top: var(--tw-space-3);
     border-top: 1px solid var(--tw-border-subtle);
@@ -83,10 +87,21 @@
     border-color: var(--tw-accent-soft);
   }
 
-  .tw-tools .tw-form-error {
-    position: sticky;
-    bottom: 0;
+  .tw-popover-dialog {
+    scroll-padding-block: var(--tw-space-2);
+  }
+
+  .tw-popover-dialog .tw-form-error {
+    overflow-wrap: anywhere;
+  }
+
+  .tw-tools .tw-form-error,
+  .tw-outline .tw-form-error {
     margin-block-start: var(--tw-space-2);
+  }
+
+  .tw-popover-dialog .tw-form-input[aria-invalid="true"] {
+    border-color: var(--tw-danger);
   }
 
   .tw-tool-option {

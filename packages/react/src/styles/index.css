@@ -7,6 +7,8 @@
 @import "./plugin-tools.css";
 @import "./table-editing.css";
 @import "./writing-stats.css";
+@import "./wide-content.css";
+@import "./responsive.css";
 
 @layer thatswrite.base {
   .tw-editor,
@@ -47,12 +49,12 @@
     background-color: var(--tw-surface);
   }
 
-  /* ── Single-Row Toolbar with Container Query ─────────────────────────── */
+  /* Toolbar layout follows the host container. */
   .tw-toolbar {
     container-type: inline-size;
     container-name: tw-toolbar;
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--tw-space-2);
@@ -221,6 +223,7 @@
 
   /* ── Mode Switcher (Right side of single-row toolbar) ────────────────── */
   .tw-mode-switcher {
+    margin-inline-start: auto;
     display: inline-flex;
     flex-wrap: nowrap;
     align-items: center;
@@ -582,6 +585,7 @@
   .tw-view h4,
   .tw-view h5,
   .tw-view h6 {
+    text-wrap: balance;
     margin: var(--tw-space-4) 0 var(--tw-space-2);
     font-weight: 650;
     letter-spacing: -0.015em;

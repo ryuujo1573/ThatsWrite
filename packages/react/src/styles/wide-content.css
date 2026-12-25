@@ -1,0 +1,40 @@
+@layer thatswrite.editor {
+  /* Keep wide data out of the intrinsic width of a host grid/flex track and CM's content. */
+  .tw-view,
+  .tw-tree-block {
+    min-inline-size: 0;
+  }
+
+  .tw-view .tw-table-scroll,
+  .tw-tree-block > .tw-table-scroll {
+    contain: inline-size;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow-x: auto;
+    white-space: normal;
+  }
+
+  .tw-table-scroll:focus-visible {
+    outline: 2px solid var(--tw-accent);
+    outline-offset: -2px;
+  }
+
+  /* Put the paragraph gap outside the scrollbar. */
+  .tw-view .tw-table-scroll:not(:last-child) {
+    margin-block-end: var(--tw-space-3);
+  }
+
+  .tw-view .tw-table-scroll > table:not(.tw-tree-table) {
+    margin: 0;
+  }
+
+  .tw-view .tw-table-scroll > table:not(.tw-tree-table) :is(th, td) {
+    min-inline-size: 4em;
+    overflow-wrap: anywhere;
+  }
+
+  .tw-tree-cell-comment {
+    min-inline-size: 8em;
+    overflow-wrap: anywhere;
+  }
+}

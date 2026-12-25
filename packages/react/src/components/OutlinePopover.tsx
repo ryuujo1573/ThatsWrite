@@ -6,8 +6,9 @@ import {
   type ThatsWriteEditorInstance,
 } from "@thatswrite/core";
 import { Link2, ListTree, Search } from "lucide-react";
-import { useRef, useState } from "react";
+import { Fragment, useId, useRef, useState } from "react";
 import { Button, Dialog, DialogTrigger, Popover } from "react-aria-components";
+import { PopoverError } from "./LinkImagePopover.js";
 
 type OutlineSource =
   | { view: ThatsWriteEditorInstance["view"] | null; readOnly: boolean }
@@ -19,8 +20,10 @@ type OutlineSource =
 export function OutlinePopover(props: OutlineSource) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [message, setMessage] = useState("");
+  const [failedSlug, setFailedSlug] = useState<string | null>(null);
+  const errorId = useId();
   const returnFocus = useRef<HTMLElement | null>(null);
+  const scrollRef = useRef<HTMLElement>(null);
   const view = "view" in props ? props.view : null;
   const items = "headings" in props ? props.headings : open && view ? getEditorHeadings(view) : [];
   const needle = query.trim().toLowerCase();
@@ -38,7 +41,7 @@ export function OutlinePopover(props: OutlineSource) {
   function addLink(heading: OutlineHeading) {
     if (!view || view.state.readOnly) return;
     if (!insertHeadingLink(view, heading)) {
-      setMessage("请先将光标放在正文或空行中，也可以选中一行内的文字作为链接。");
+      setFailedSlug(heading.slug);
       return;
     }
     returnFocus.current = view.contentDOM;
@@ -50,7 +53,7 @@ export function OutlinePopover(props: OutlineSource) {
       isOpen={open}
       onOpenChange={(value) => {
         returnFocus.current = null;
-        setMessage("");
+        setFailedSlug(null);
         setQuery("");
         setOpen(value);
       }}
@@ -67,9 +70,10 @@ export function OutlinePopover(props: OutlineSource) {
         className="tw-popover"
         placement="bottom start"
         offset={8}
+        scrollRef={scrollRef}
         restoreFocus={returnFocus}
       >
-        <Dialog className="tw-popover-dialog tw-outline" aria-label="文档大纲">
+        <Dialog ref={scrollRef} className="tw-popover-dialog tw-outline" aria-label="文档大纲">
           <div className="tw-tool-heading">
             <span>文档大纲</span>
             <span>{items.length} 个标题</span>
@@ -83,7 +87,7 @@ export function OutlinePopover(props: OutlineSource) {
                 placeholder="搜索标题"
                 value={query}
                 onChange={(event) => {
-                  setMessage("");
+                  setFailedSlug(null);
                   setQuery(event.target.value);
                 }}
                 onKeyDown={(event) => {
@@ -95,36 +99,40 @@ export function OutlinePopover(props: OutlineSource) {
               />
             </div>
           ) : null}
-          {message && (
-            <p className="tw-form-error" role="status">
-              {message}
-            </p>
-          )}
           <nav className="tw-outline-list" aria-label="章节导航">
             {matches.map((item) => (
-              <div className="tw-outline-item" key={item.slug} data-level={needle ? 1 : item.level}>
-                <button
-                  type="button"
-                  className="tw-tool-option"
-                  onClick={() => navigate(item)}
-                  aria-current={item === current ? "location" : undefined}
-                  title={item.text + "  #" + item.slug}
-                >
-                  <span className="tw-outline-level">H{item.level}</span>
-                  <span className="tw-outline-name">{item.text}</span>
-                </button>
-                {"view" in props && !props.readOnly ? (
+              <Fragment key={item.slug}>
+                <div className="tw-outline-item" data-level={needle ? 1 : item.level}>
                   <button
                     type="button"
-                    className="tw-toolbar-btn"
-                    onClick={() => addLink(item)}
-                    title={"插入链接 #" + item.slug}
-                    aria-label={"插入章节链接 #" + item.slug}
+                    className="tw-tool-option"
+                    onClick={() => navigate(item)}
+                    aria-current={item === current ? "location" : undefined}
+                    title={item.text + "  #" + item.slug}
                   >
-                    <Link2 size={14} aria-hidden="true" />
+                    <span className="tw-outline-level">H{item.level}</span>
+                    <span className="tw-outline-name">{item.text}</span>
                   </button>
-                ) : null}
-              </div>
+                  {"view" in props && !props.readOnly ? (
+                    <button
+                      type="button"
+                      className="tw-toolbar-btn"
+                      onClick={() => addLink(item)}
+                      title={"插入链接 #" + item.slug}
+                      aria-label={"插入章节链接 #" + item.slug}
+                      aria-describedby={failedSlug === item.slug ? errorId : undefined}
+                    >
+                      <Link2 size={14} aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </div>
+                {"view" in props && !props.readOnly && failedSlug === item.slug && (
+                  <PopoverError
+                    id={errorId}
+                    feedback="请先将光标放在正文或空行中，也可以选中一行内的文字作为链接。"
+                  />
+                )}
+              </Fragment>
             ))}
             {!matches.length && (
               <span className="tw-tool-note">

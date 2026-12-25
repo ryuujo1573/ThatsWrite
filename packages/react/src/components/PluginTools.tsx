@@ -21,8 +21,10 @@ import {
 import { CircleCheck, CircleDashed, Plus, Sigma, Table2 } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { Button, Dialog, DialogTrigger, Popover } from "react-aria-components";
+import { PopoverError } from "./LinkImagePopover.js";
 
 type EditorView = ThatsWriteEditorInstance["view"];
+type ToolSection = "callout" | "insert" | "language" | "tasks";
 
 interface PluginToolsProps {
   view: EditorView | null;
@@ -35,8 +37,14 @@ const kinds = Object.keys(CALLOUT_LABELS) as CalloutKind[];
 export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
   const [open, setOpen] = useState(false);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const scrollRef = useRef<HTMLElement>(null);
   const languageId = useId();
-  const [message, setMessage] = useState("");
+  const errorId = useId();
+  const [error, setError] = useState<{
+    section: ToolSection;
+    message: string;
+    invalid?: boolean;
+  } | null>(null);
   const callouts = hasPlugin(plugins, CALLOUT_PLUGIN_NAME);
   const tables = hasPlugin(plugins, TABLE_EDITING_PLUGIN_NAME);
   const math = hasPlugin(plugins, MATH_BLOCK_PLUGIN_NAME);
@@ -47,38 +55,49 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
   const progress = tasks && view && open ? getEditorTaskProgress(view) : null;
   const language = code && view && open ? getCodeBlockLanguage(view) : null;
 
+  function feedback(section: ToolSection) {
+    return error?.section === section ? <PopoverError id={errorId} feedback={error} /> : null;
+  }
+
   function submitLanguage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     // Portal events still bubble through the React tree to a host form.
     event.stopPropagation();
     if (!view || readOnly || view.state.readOnly) return;
     if (getCodeBlockLanguage(view) !== language) {
-      setMessage("当前代码块已变化，请确认语言后再提交。");
+      setError({ section: "language", message: "当前代码块已变化，请确认语言后再提交。" });
       return;
     }
     const input = event.currentTarget.elements.namedItem("language") as HTMLInputElement;
     const name = input.value.trim();
     if ((name && !/^\w[\w.+#-]*$/.test(name)) || !isCodeBlockSupported(name)) {
-      setMessage("请填写普通代码语言，例如 ts、python 或 c++。");
+      setError({
+        section: "language",
+        invalid: true,
+        message: "请填写普通代码语言，例如 ts、python 或 c++。",
+      });
+      input.focus({ preventScroll: true });
       return;
     }
     if (language === null) {
       run(
+        "language",
         (target) => insertCodeBlock(target, name),
         "请将光标放在普通段落或空行，避免截断现有区块。",
       );
     } else {
       run(
+        "language",
         (target) => name === language || setCodeBlockLanguage(target, name),
         "保留行高亮时需要指定语言。请检查围栏标记。",
       );
     }
   }
 
-  function run(command: (target: EditorView) => boolean, reason: string) {
+  function run(section: ToolSection, command: (target: EditorView) => boolean, reason: string) {
     if (!view || readOnly) return;
     if (!command(view)) {
-      setMessage(reason);
+      setError({ section, message: reason });
       return;
     }
     returnFocus.current = view.contentDOM;
@@ -91,21 +110,35 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
       onOpenChange={(next) => {
         returnFocus.current = null;
         setOpen(next);
-        setMessage("");
+        setError(null);
       }}
     >
       <Button
         className="tw-toolbar-btn tw-tools-trigger"
-        aria-label="插件工具"
+        aria-label={readOnly && tasks ? "任务进度（只读）" : "插件工具"}
         isDisabled={!view || (readOnly && !tasks)}
       >
-        <Plus size={16} aria-hidden="true" />
-        <span className="tw-tool-label">工具</span>
+        {readOnly && tasks ? (
+          <CircleCheck size={16} aria-hidden="true" />
+        ) : (
+          <Plus size={16} aria-hidden="true" />
+        )}
+        <span className="tw-tool-label">{readOnly && tasks ? "进度" : "工具"}</span>
       </Button>
-      <Popover className="tw-popover" placement="bottom end" offset={8} restoreFocus={returnFocus}>
-        <Dialog className="tw-popover-dialog tw-tools" aria-label="插件工具">
+      <Popover
+        className="tw-popover"
+        placement="bottom end"
+        offset={8}
+        scrollRef={scrollRef}
+        restoreFocus={returnFocus}
+      >
+        <Dialog
+          ref={scrollRef}
+          className="tw-popover-dialog tw-tools"
+          aria-label={readOnly ? "任务进度" : "插件工具"}
+        >
           {callouts && (
-            <section>
+            <section hidden={readOnly}>
               <div className="tw-tool-heading">
                 <span>提示块</span>
                 <span>应用到当前行或选区</span>
@@ -121,6 +154,7 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
                     disabled={readOnly}
                     onClick={() =>
                       run(
+                        "callout",
                         (target) => insertCallout(target, kind),
                         "请在普通段落中操作，或完整选中表格、列表等区块。",
                       )
@@ -130,10 +164,11 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
                   </button>
                 ))}
               </div>
+              {feedback("callout")}
             </section>
           )}
           {(tables || math) && (
-            <section>
+            <section hidden={readOnly}>
               <div className="tw-tool-heading">
                 <span>插入</span>
               </div>
@@ -142,7 +177,9 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
                   type="button"
                   className="tw-tool-option"
                   disabled={readOnly}
-                  onClick={() => run(insertTable, "请将光标移到普通段落或空行，再插入表格。")}
+                  onClick={() =>
+                    run("insert", insertTable, "请将光标移到普通段落或空行，再插入表格。")
+                  }
                 >
                   <Table2 size={16} aria-hidden="true" />
                   插入表格
@@ -156,6 +193,7 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
                   disabled={readOnly}
                   onClick={() =>
                     run(
+                      "insert",
                       (target) => insertCodeBlock(target, "math"),
                       "请移到普通段落或空行，避免截断现有区块。",
                     )
@@ -166,6 +204,7 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
                   <span className="tw-tool-hint">LaTeX</span>
                 </button>
               )}
+              {feedback("insert")}
             </section>
           )}
           {code && !readOnly && (
@@ -178,18 +217,21 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
                 <input
                   key={language === null ? "insert" : "change-" + language}
                   id={languageId}
+                  aria-invalid={error?.invalid}
+                  aria-describedby={error?.section === "language" ? errorId : undefined}
                   className="tw-form-input"
                   name="language"
                   maxLength={64}
                   autoComplete="off"
                   placeholder="ts、python、c++"
                   defaultValue={language ?? ""}
-                  onChange={() => setMessage("")}
+                  onChange={() => setError(null)}
                 />
                 <button type="submit" className="tw-btn-primary">
                   {language === null ? "插入代码块" : "更改语言"}
                 </button>
               </form>
+              {feedback("language")}
             </section>
           )}
           {progress && (
@@ -200,13 +242,14 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
                   全文已完成 {progress.done} / {progress.total}
                 </span>
               </div>
-              <div className="tw-task-options">
+              <div className="tw-task-options" hidden={readOnly}>
                 <button
                   type="button"
                   className="tw-tool-option"
                   disabled={readOnly || progress.done === progress.total}
                   onClick={() =>
                     run(
+                      "tasks",
                       (target) => setTaskCompletion(target, true),
                       "当前行或选区没有未完成的任务。",
                     )
@@ -221,6 +264,7 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
                   disabled={readOnly || progress.done === 0}
                   onClick={() =>
                     run(
+                      "tasks",
                       (target) => setTaskCompletion(target, false),
                       "当前行或选区没有已完成的任务。",
                     )
@@ -233,12 +277,8 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
               <span className="tw-tool-note">
                 {readOnly ? "只读模式不可修改任务" : "只修改当前行或选区内的任务"}
               </span>
+              {feedback("tasks")}
             </section>
-          )}
-          {message && (
-            <p className="tw-form-error" role="status">
-              {message}
-            </p>
           )}
         </Dialog>
       </Popover>

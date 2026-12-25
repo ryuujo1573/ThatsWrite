@@ -13,6 +13,27 @@ import {
 } from "../index.js";
 
 describe("ThatsWriteEditor", () => {
+  it("navigates formatting controls with arrows and lets Tab leave the toolbar", () => {
+    const { container } = mount(<ThatsWriteEditor defaultValue="正文" />);
+    const bold = container.querySelector<HTMLButtonElement>('button[aria-label="粗体"]')!;
+    const italic = container.querySelector<HTMLButtonElement>('button[aria-label="斜体"]')!;
+    const buttons = container.querySelectorAll(".tw-mode-btn");
+    const press = (key: string) => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      act(() => {
+        document.activeElement!.dispatchEvent(event);
+      });
+      return event.defaultPrevented;
+    };
+    act(() => bold.focus());
+    expect(press("ArrowRight")).toBe(true);
+    expect(document.activeElement).toBe(italic);
+    expect(press("ArrowLeft")).toBe(true);
+    expect(document.activeElement).toBe(bold);
+    expect(press("Tab")).toBe(false);
+    expect(document.activeElement).toBe(buttons[buttons.length - 1]);
+  });
+
   it("reconfigures the same CodeMirror DOM when changing plugins without replacing uncontrolled edits", () => {
     const onChange = vi.fn();
     const editor = (enabled: boolean) => (

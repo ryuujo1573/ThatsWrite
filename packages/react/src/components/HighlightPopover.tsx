@@ -31,6 +31,7 @@ export function HighlightPopover({
 }: HighlightPopoverProps) {
   const [isOpen, setIsOpen] = useState(false);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const scrollRef = useRef<HTMLElement>(null);
 
   const handleChoose = (color: HighlightColor | null) => {
     onSelectColor(color);
@@ -59,9 +60,10 @@ export function HighlightPopover({
         className="tw-popover"
         placement="bottom start"
         offset={8}
+        scrollRef={scrollRef}
         restoreFocus={returnFocus}
       >
-        <Dialog className="tw-popover-dialog" aria-label="选择荧光笔颜色">
+        <Dialog ref={scrollRef} className="tw-popover-dialog" aria-label="选择荧光笔颜色">
           <p className="tw-popover-title">七色荧光笔</p>
           <div className="tw-hl-grid" role="group" aria-label="高亮颜色列表">
             {HIGHLIGHT_COLORS.map((color) => {
@@ -71,6 +73,7 @@ export function HighlightPopover({
                 <button
                   key={color}
                   type="button"
+                  disabled={disabled}
                   className="tw-hl-swatch-btn"
                   data-active={isSelected ? "true" : "false"}
                   aria-label={`${label}高亮`}
@@ -83,7 +86,12 @@ export function HighlightPopover({
               );
             })}
           </div>
-          <button type="button" className="tw-hl-clear-btn" onClick={() => handleChoose(null)}>
+          <button
+            type="button"
+            disabled={disabled}
+            className="tw-hl-clear-btn"
+            onClick={() => handleChoose(null)}
+          >
             <Eraser size={13} aria-hidden="true" />
             <span>清除高亮</span>
           </button>

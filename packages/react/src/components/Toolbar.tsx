@@ -39,6 +39,7 @@ import {
   Strikethrough,
 } from "lucide-react";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { Toolbar as AriaToolbar } from "react-aria-components";
 import { HighlightPopover } from "./HighlightPopover.js";
 import { LinkImagePopover } from "./LinkImagePopover.js";
 import { ModeSwitcher } from "./ModeSwitcher.js";
@@ -55,10 +56,11 @@ export interface ToolbarProps {
   onModeChange: (mode: EditorMode) => void;
 }
 
-/** Preserve a single row while making off-screen controls reachable without a trackpad. */
+/** Keep every formatting action reachable by touch, keyboard and trackpad. */
 function FormatStrip({ children }: { children: ReactNode }) {
   const strip = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);
+  const [atStart, setAtStart] = useState(true);
   const [atEnd, setAtEnd] = useState(false);
   useEffect(() => {
     const node = strip.current;
@@ -67,6 +69,7 @@ function FormatStrip({ children }: { children: ReactNode }) {
     const measure = () => {
       // Compare against the full area, including the space taken by the arrow itself.
       setOverflow(node.scrollWidth > area.clientWidth + 1);
+      setAtStart(node.scrollLeft <= 1);
       setAtEnd(node.scrollLeft + node.clientWidth >= node.scrollWidth - 1);
     };
     const observer = new ResizeObserver(measure);
@@ -84,7 +87,12 @@ function FormatStrip({ children }: { children: ReactNode }) {
   const label = atEnd ? "返回排版工具开头" : "显示更多排版工具";
   return (
     <div className="tw-format-strip">
-      <div ref={strip} className="tw-toolbar-controls">
+      <div
+        ref={strip}
+        className="tw-toolbar-controls"
+        data-overflow-start={overflow && !atStart}
+        data-overflow-end={overflow && !atEnd}
+      >
         {children}
       </div>
       {overflow && (
@@ -97,7 +105,18 @@ function FormatStrip({ children }: { children: ReactNode }) {
           onClick={() => {
             const node = strip.current;
             if (!node) return;
-            node.scrollLeft = atEnd ? 0 : node.scrollLeft + Math.max(32, node.clientWidth - 28);
+            if (atEnd) {
+              node.scrollLeft = 0;
+              return;
+            }
+            const { left, right } = node.getBoundingClientRect();
+            const next = [...node.querySelectorAll("button, select")].find((control) => {
+              const rect = control.getBoundingClientRect();
+              return rect.right > right - 8 && rect.left > left + 8;
+            });
+            node.scrollLeft += next
+              ? next.getBoundingClientRect().left - left - 8
+              : node.clientWidth;
           }}
         >
           {atEnd ? (
@@ -112,7 +131,7 @@ function FormatStrip({ children }: { children: ReactNode }) {
 }
 
 /**
- * Single-row accessible formatting toolbar with right-aligned ModeSwitcher.
+ * Arrow keys navigate the toolbar. Tab leaves it in a single step.
  */
 export function Toolbar({
   editorView,
@@ -125,10 +144,10 @@ export function Toolbar({
 }: ToolbarProps) {
   const disabled = readOnly || !editorView;
 
-  const runCommand = (cmd: (view: EditorView) => boolean) => {
-    if (!editorView || readOnly) return;
-    cmd(editorView);
-    editorView.focus();
+  const runCommand = (cmd: (view: EditorView) => boolean, focus = true) => {
+    if (!editorView || readOnly || editorView.composing || !cmd(editorView)) return false;
+    if (focus) editorView.focus();
+    return true;
   };
 
   const keepFocus = (event: MouseEvent<HTMLButtonElement>) => {
@@ -145,21 +164,18 @@ export function Toolbar({
   };
 
   const handleInsertLink = ({ url, label }: { url: string; label: string }) => {
-    runCommand((view) => insertLink(view, url, label));
+    return runCommand((view) => insertLink(view, url, label), false);
   };
 
   const handleInsertImage = ({ url, label }: { url: string; label: string }) => {
-    runCommand((view) => insertImage(view, url, label));
+    return runCommand((view) => insertImage(view, url, label), false);
   };
 
   const headingValue =
     formatState.heading >= 1 && formatState.heading <= 3 ? String(formatState.heading) : "0";
 
   return (
-    <div className="tw-toolbar" role="toolbar" aria-label="编辑工具栏">
-      {hasPlugin(plugins, OUTLINE_PLUGIN_NAME) && (
-        <OutlinePopover view={editorView} readOnly={readOnly} />
-      )}
+    <AriaToolbar className="tw-toolbar" aria-label="编辑工具栏">
       <FormatStrip>
         <div className="tw-toolbar-group" role="group" aria-label="段落与标题">
           <select
@@ -332,8 +348,11 @@ export function Toolbar({
         </div>
       </FormatStrip>
 
+      {hasPlugin(plugins, OUTLINE_PLUGIN_NAME) && (
+        <OutlinePopover view={editorView} readOnly={readOnly} />
+      )}
       <PluginTools view={editorView} plugins={plugins} readOnly={readOnly} />
       <ModeSwitcher mode={mode} onChange={onModeChange} />
-    </div>
+    </AriaToolbar>
   );
 }

@@ -10,6 +10,30 @@ import type { ThatsWritePlugin } from "../types.js";
 
 export const TREE_BLOCK_PLUGIN_NAME = "tree-block";
 
+// Equal widgets can reuse a DOM node across editor transactions.
+const observers = new WeakMap<HTMLElement, ResizeObserver>();
+
+function observeTreeOverflow(block: HTMLElement, scroll: HTMLElement, table: HTMLTableElement) {
+  const Observer = block.ownerDocument.defaultView?.ResizeObserver;
+  if (!Observer) return;
+  const observer = new Observer(() => {
+    const overflow = scroll.clientWidth > 0 && scroll.scrollWidth > scroll.clientWidth;
+    if (overflow === scroll.hasAttribute("tabindex")) return;
+    if (overflow) {
+      scroll.tabIndex = 0;
+      scroll.setAttribute("role", "region");
+      scroll.setAttribute("aria-label", "目录树，横向滚动");
+    } else {
+      scroll.removeAttribute("tabindex");
+      scroll.removeAttribute("role");
+      scroll.removeAttribute("aria-label");
+    }
+  });
+  observer.observe(scroll);
+  observer.observe(table);
+  observers.set(block, observer);
+}
+
 function getKindGlyph(kind: TreeNodeKind): string {
   switch (kind) {
     case "root":
@@ -82,17 +106,40 @@ class TreeBlockWidget extends WidgetType {
     const rows = flattenTreeNodes(this.nodes);
     const hasComments = rows.some((row) => Boolean(row.node.comment));
 
-    const table = document.createElement("table");
+    const scroll = container.appendChild(document.createElement("div"));
+    scroll.className = "tw-table-scroll";
+    const table = scroll.appendChild(document.createElement("table"));
     table.className = "tw-tree-table";
+
+    if (!this.readOnly && !this.isPreview) {
+      // A pan or a drag selection must not take the reader into source editing.
+      let startLeft: number | "cancelled" | undefined;
+      scroll.addEventListener("pointerdown", () => {
+        startLeft = scroll.scrollLeft;
+      });
+      scroll.addEventListener("pointercancel", () => {
+        startLeft = "cancelled";
+      });
+      table.addEventListener("click", (event) => {
+        const panned = startLeft !== undefined && startLeft !== scroll.scrollLeft;
+        startLeft = undefined;
+        if (event.defaultPrevented || panned) return;
+        const selection = document.getSelection();
+        if (
+          selection &&
+          !selection.isCollapsed &&
+          (table.contains(selection.anchorNode) || table.contains(selection.focusNode))
+        )
+          return;
+        enterEdit(event);
+      });
+    }
 
     const tbody = document.createElement("tbody");
 
     for (const row of rows) {
       const tr = document.createElement("tr");
       tr.className = `tw-tree-row tw-tree-kind-${row.node.kind}`;
-      if (!this.readOnly && !this.isPreview) {
-        tr.addEventListener("click", enterEdit);
-      }
 
       const nameCell = document.createElement("td");
       nameCell.className = "tw-tree-cell-name";
@@ -141,8 +188,13 @@ class TreeBlockWidget extends WidgetType {
     }
 
     table.appendChild(tbody);
-    container.appendChild(table);
+    observeTreeOverflow(container, scroll, table);
     return container;
+  }
+
+  override destroy(dom: HTMLElement): void {
+    observers.get(dom)?.disconnect();
+    observers.delete(dom);
   }
 }
 

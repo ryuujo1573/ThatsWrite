@@ -31,6 +31,7 @@ import {
 import { type ReactNode, useEffect, useId, useMemo, useRef } from "react";
 import { OutlinePopover } from "../components/OutlinePopover.js";
 import { CodeBlock } from "./CodeBlock.js";
+import { ScrollableBlock } from "./ScrollableBlock.js";
 
 interface ViewRenderFlags {
   allowHighlight: boolean;
@@ -318,33 +319,39 @@ function renderTreeBlockTable(code: string, key: string): ReactNode | null {
       <div className="tw-tree-header">
         <span className="tw-tree-badge">TREE</span>
       </div>
-      <table className="tw-tree-table">
-        <tbody>
-          {rows.map((row, idx) => {
-            const { node, prefix } = row;
-            return (
-              <tr key={`${key}-r-${idx}`} className={`tw-tree-row tw-tree-kind-${node.kind}`}>
-                <td className="tw-tree-cell-name">
-                  {prefix ? <span className="tw-tree-prefix">{prefix}</span> : null}
-                  <span className="tw-tree-icon" aria-hidden="true">
-                    {TREE_KIND_ICONS[node.kind]}
-                  </span>
-                  <span className="tw-tree-label">{node.label}</span>
-                  {node.value !== undefined ? (
-                    <>
-                      <span className="tw-tree-sep">: </span>
-                      <span className="tw-tree-value">{node.value}</span>
-                    </>
+      <ScrollableBlock label="目录树，横向滚动">
+        <table className="tw-tree-table">
+          <tbody>
+            {rows.map((row, idx) => {
+              const { node, prefix } = row;
+              return (
+                <tr key={`${key}-r-${idx}`} className={`tw-tree-row tw-tree-kind-${node.kind}`}>
+                  <td className="tw-tree-cell-name">
+                    {prefix ? (
+                      <span className="tw-tree-prefix" aria-hidden="true">
+                        {prefix}
+                      </span>
+                    ) : null}
+                    <span className="tw-tree-icon" aria-hidden="true">
+                      {TREE_KIND_ICONS[node.kind]}
+                    </span>
+                    <span className="tw-tree-label">{node.label}</span>
+                    {node.value !== undefined ? (
+                      <>
+                        <span className="tw-tree-sep">: </span>
+                        <span className="tw-tree-value">{node.value}</span>
+                      </>
+                    ) : null}
+                  </td>
+                  {hasComments ? (
+                    <td className="tw-tree-cell-comment">{node.comment ?? ""}</td>
                   ) : null}
-                </td>
-                {hasComments ? (
-                  <td className="tw-tree-cell-comment">{node.comment ?? ""}</td>
-                ) : null}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </ScrollableBlock>
     </div>
   );
 }
@@ -456,16 +463,18 @@ function renderTable(node: SyntaxNode, source: string, flags: ViewRenderFlags, k
     });
   }
   return (
-    <table key={key}>
-      <thead>
-        <tr>{cells(header, key + "-header")}</tr>
-      </thead>
-      <tbody>
-        {node.getChildren("TableRow").map((row, index) => (
-          <tr key={index}>{cells(row, key + "-" + index)}</tr>
-        ))}
-      </tbody>
-    </table>
+    <ScrollableBlock key={key} label="表格，横向滚动">
+      <table>
+        <thead>
+          <tr>{cells(header, key + "-header")}</tr>
+        </thead>
+        <tbody>
+          {node.getChildren("TableRow").map((row, index) => (
+            <tr key={index}>{cells(row, key + "-" + index)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </ScrollableBlock>
   );
 }
 

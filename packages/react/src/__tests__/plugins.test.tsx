@@ -8,6 +8,7 @@ import {
   codeBlockPlugin,
   DEFAULT_MODE_STORAGE_KEY,
   highlightPlugin,
+  LinkImagePopover,
   mathBlockPlugin,
   outlinePlugin,
   tableEditingPlugin,
@@ -102,12 +103,25 @@ describe("Editor popovers in a host form", () => {
     const { container, save, change } = mountHostForm("draft");
     click(`button[aria-label="插入${kind}"]`, container);
     const submit = '.tw-popover-form button[type="submit"]';
+    const url = portal()!.querySelector<HTMLInputElement>("input[type=url]")!;
+    act(() => portal()!.querySelector<HTMLInputElement>("input[type=text]")!.focus());
     click(submit);
     expect(portal()!.querySelector('[role="alert"]')?.textContent).toBe(`请输入${kind}地址`);
+    expect(url.getAttribute("aria-invalid")).toBe("true");
+    expect(url.getAttribute("aria-describedby")).toBe(
+      portal()!.querySelector('[role="alert"]')!.id,
+    );
+    expect(document.activeElement).toBe(url);
     expect.soft(save).not.toHaveBeenCalled();
     typeInPanel("input[type=url]", "javascript:alert(1)");
+    expect(url.hasAttribute("aria-describedby")).toBe(false);
+    expect(url.getAttribute("aria-invalid")).not.toBe("true");
     click(submit);
     expect(portal()!.querySelector('[role="alert"]')?.textContent).toContain("仅支持");
+    expect(url.getAttribute("aria-invalid")).toBe("true");
+    expect(url.getAttribute("aria-describedby")).toBe(
+      portal()!.querySelector('[role="alert"]')!.id,
+    );
     expect(change).not.toHaveBeenCalled();
     expect.soft(save).not.toHaveBeenCalled();
     typeInPanel("input[type=url]", "https://example.org/demo.png");
@@ -118,6 +132,207 @@ describe("Editor popovers in a host form", () => {
     expect(save).not.toHaveBeenCalled();
     click("[data-save]", container);
     expect(save).toHaveBeenCalledExactlyOnceWith(result);
+  });
+
+  it.each(["link", "image"] as const)(
+    "preserves the %s draft on explicit refusal and accepts a void retry",
+    (kind) => {
+      const save = vi.fn();
+      const submit = vi
+        .fn<(payload: { url: string; label: string }) => boolean | void>()
+        .mockReturnValueOnce(false)
+        .mockReturnValueOnce(undefined);
+      mount(
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+          }}
+        >
+          <LinkImagePopover kind={kind} onSubmit={submit} />
+        </form>,
+      );
+      click("form button");
+      const payload = { url: "https://example.org/a.png", label: "示例" };
+      typeInPanel("input[type=url]", payload.url);
+      typeInPanel("input[type=text]", payload.label);
+      const button = '.tw-popover-form button[type="submit"]';
+      click(button);
+      expect(submit).toHaveBeenCalledExactlyOnceWith(payload);
+      expect(portal()!.querySelector('[role="alert"]')?.textContent).toContain("未能插入");
+      expect(portal()!.querySelector<HTMLInputElement>("input[type=url]")!.value).toBe(payload.url);
+      expect(portal()!.querySelector<HTMLInputElement>("input[type=text]")!.value).toBe(
+        payload.label,
+      );
+      expect(portal()!.querySelector('[aria-invalid="true"]')).toBeNull();
+      click(button);
+      expect(submit).toHaveBeenCalledTimes(2);
+      expect(submit).toHaveBeenLastCalledWith(payload);
+      expect(portal()).toBeNull();
+      expect(save).not.toHaveBeenCalled();
+      click("form button");
+      expect(portal()!.querySelector<HTMLInputElement>("input[type=url]")!.value).toBe("");
+      expect(portal()!.querySelector<HTMLInputElement>("input[type=text]")!.value).toBe("");
+    },
+  );
+
+  it.each(["链接", "图片"])(
+    "blocks %s while read-only and resumes an open draft exactly once",
+    (kind) => {
+      const change = vi.fn();
+      const save = vi.fn();
+      const host = (readOnly: boolean) => (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+          }}
+        >
+          <ThatsWriteEditor defaultValue="draft" readOnly={readOnly} onChange={change} />
+        </form>
+      );
+      const { container, rerender } = mount(host(true));
+      const selector = `button[aria-label="插入${kind}"]`;
+      const trigger = () => container.querySelector<HTMLButtonElement>(selector)!;
+      expect(trigger().disabled).toBe(true);
+      click(selector, container);
+      expect(portal()).toBeNull();
+      rerender(host(false));
+      click(selector, container);
+      typeInPanel("input[type=url]", "/demo.png");
+      typeInPanel("input[type=text]", "示例");
+      rerender(host(true));
+      expect(trigger().disabled).toBe(true);
+      const form = portal()!.querySelector<HTMLFormElement>(".tw-popover-form")!;
+      expect(form.querySelector('[role="alert"]')?.textContent).toContain("只读");
+      expect(form.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true);
+      act(() => form.requestSubmit());
+      expect(change).not.toHaveBeenCalled();
+      expect(save).not.toHaveBeenCalled();
+      expect(portal()!.querySelector("form")).toBe(form);
+      rerender(host(false));
+      expect(form.querySelector('[role="alert"]')).toBeNull();
+      expect(form.querySelector<HTMLInputElement>("input[type=url]")!.value).toBe("/demo.png");
+      expect(form.querySelector<HTMLInputElement>("input[type=text]")!.value).toBe("示例");
+      click('button[type="submit"]', form);
+      expect(change).toHaveBeenCalledExactlyOnceWith(
+        (kind === "图片" ? "!" : "") + "[示例](/demo.png)draft",
+      );
+      expect(save).not.toHaveBeenCalled();
+      expect(portal()).toBeNull();
+    },
+  );
+});
+
+describe("Popover scroll containers", () => {
+  it("returns to an offscreen URL on repeated validation without scrolling the host", () => {
+    const onSubmit = vi.fn();
+    mount(<LinkImagePopover kind="link" onSubmit={onSubmit} />);
+    click('button[aria-label="插入链接"]');
+    const dialog = portal()!;
+    const submit = 'button[type="submit"]';
+    click(submit, dialog);
+    const url = dialog.querySelector<HTMLInputElement>("input[type=url]")!;
+    const error = dialog.querySelector<HTMLElement>('[role="alert"]')!;
+    dialog.scrollTop = 120;
+    act(() => dialog.querySelector<HTMLButtonElement>(submit)!.focus());
+    const bounds = vi
+      .spyOn(dialog, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 100, 260, 96));
+    const inputRect = vi
+      .spyOn(url, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 40, 200, 32));
+    const errorRect = vi
+      .spyOn(error, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 76, 200, 20));
+    try {
+      click(submit, dialog);
+      expect(document.activeElement).toBe(url);
+      expect(dialog.scrollTop).toBe(60);
+      expect(dialog.closest(".tw-popover")!.scrollTop).toBe(0);
+      expect(onSubmit).not.toHaveBeenCalled();
+    } finally {
+      bounds.mockRestore();
+      inputRect.mockRestore();
+      errorRect.mockRestore();
+    }
+  });
+
+  it("keeps the language field visible even when its error cannot fit below it", () => {
+    mount(<ThatsWriteEditor plugins={[calloutPlugin(), codeBlockPlugin(), taskListPlugin()]} />);
+    click(tools);
+    const dialog = portal()!;
+    const input = dialog.querySelector<HTMLInputElement>("input[name=language]")!;
+    typeInPanel("input[name=language]", "math");
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    const bounds = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this === dialog) return new DOMRect(0, 100, 280, 72);
+        if (this === input) return new DOMRect(0, 132, 160, 32);
+        if (this.matches(".tw-form-error")) return new DOMRect(0, 172, 260, 56);
+        return original.call(this);
+      });
+    try {
+      click(".tw-code-language button");
+      expect(document.activeElement).toBe(input);
+      const error = dialog.querySelector<HTMLElement>(".tw-code-language + [role=status]")!;
+      expect(input.getAttribute("aria-describedby")).toBe(error.id);
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+      expect(dialog.scrollTop).toBe(32);
+      expect(dialog.closest(".tw-popover")!.scrollTop).toBe(0);
+      typeInPanel("input[name=language]", "ts");
+      expect(input.hasAttribute("aria-describedby")).toBe(false);
+      expect(dialog.querySelector(".tw-form-error")).toBeNull();
+    } finally {
+      bounds.mockRestore();
+    }
+  });
+
+  it("disables read-only editing triggers but keeps the outline reachable", () => {
+    const { container } = mount(
+      <ThatsWriteEditor
+        readOnly
+        defaultValue="# 标题"
+        plugins={[codeBlockPlugin(), highlightPlugin(), outlinePlugin()]}
+      />,
+    );
+    for (const selector of [tools, 'button[aria-label="荧光笔高亮"]']) {
+      expect(container.querySelector<HTMLButtonElement>(selector)?.disabled).toBe(true);
+      click(selector, container);
+      expect(portal()).toBeNull();
+    }
+    click(outline, container);
+    expect(portal()!.querySelector(".tw-outline-name")?.textContent).toBe("标题");
+  });
+
+  it.each([
+    ['button[aria-label="插入链接"]', "input[type=url]"],
+    [tools, "input[name=language]"],
+    [outline, "input[type=search]"],
+    ['button[aria-label="荧光笔高亮"]', ".tw-hl-clear-btn"],
+  ])("anchors the focused control in the scrolling Dialog for %s", (trigger, control) => {
+    mount(
+      <ThatsWriteEditor
+        defaultValue="# 标题"
+        plugins={[codeBlockPlugin(), outlinePlugin(), highlightPlugin()]}
+      />,
+    );
+    click(trigger);
+    const dialog = portal()!;
+    const field = dialog.querySelector<HTMLElement>(control)!;
+    act(() => field.focus());
+    expect(document.activeElement).toBe(field);
+    // Simulate the control shifting as React Aria repositions the popover on resize.
+    const rect = vi.spyOn(field, "getBoundingClientRect");
+    rect.mockReturnValueOnce(new DOMRect(0, 0, 60, 24)).mockReturnValue(new DOMRect(0, 16, 60, 24));
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    rect.mockRestore();
+    expect(dialog.scrollTop).toBe(16);
+    expect(dialog.closest(".tw-popover")!.scrollTop).toBe(0);
+    expect(document.activeElement).toBe(field);
   });
 });
 
@@ -239,6 +454,10 @@ describe("Plugin commands and controlled editors", () => {
     expect(portal()?.textContent).toContain("DEF");
     click('button[aria-label="插入章节链接 #def"]');
     expect(portal()?.querySelector('[role="status"]')?.textContent).toContain("正文");
+    const target = portal()!.querySelector('button[aria-label="插入章节链接 #def"]')!;
+    expect(target.getAttribute("aria-describedby")).toBe(
+      target.closest(".tw-outline-item")!.nextElementSibling!.id,
+    );
     expect(onChange).not.toHaveBeenCalled();
     expect(container.querySelector(".tw-h1")?.textContent).toBe("DEF");
   });
@@ -347,6 +566,8 @@ describe("Plugin commands and controlled editors", () => {
     click(tools);
     expect(portal()?.textContent).toContain("0 / 1");
     expect(portal()?.querySelectorAll("button.tw-tool-option:disabled")).toHaveLength(9);
+    expect(document.querySelector(tools)?.getAttribute("aria-label")).toBe("任务进度（只读）");
+    expect(portal()?.querySelectorAll("button.tw-tool-option:not(:disabled)")).toHaveLength(0);
     expect(onChange).not.toHaveBeenCalled();
   });
 });
