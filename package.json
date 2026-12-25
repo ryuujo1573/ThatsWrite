@@ -1,0 +1,32 @@
+{
+  "name": "thatswrite-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "license": "BSD-3-Clause",
+  "repository": "github:ryuujo1573/ThatsWrite",
+  "homepage": "https://thatswrite.zako.tv/",
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "dev": "pnpm --filter @thatswrite/playground dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "oxlint packages apps",
+    "format": "oxfmt packages apps",
+    "format:check": "oxfmt --check packages apps",
+    "cf:dev": "pnpm --filter @thatswrite/playground cf:dev",
+    "cf:deploy": "pnpm --filter @thatswrite/playground cf:deploy"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^31.3.0",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

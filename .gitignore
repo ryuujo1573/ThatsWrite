@@ -1,0 +1,27 @@
+# Dependencies, compiled output and local test reports
+node_modules/
+.pnpm-store/
+dist/
+coverage/
+.vite/
+*.tsbuildinfo
+playwright-report/
+test-results/
+*.tgz
+
+# Local tooling and credentials
+.wrangler/
+.dev.vars
+.dev.vars.*
+.env
+.env.*
+!.env.example
+!.dev.vars.example
+.npmrc.local
+*.pem
+*.key
+.DS_Store
+*.log
+.openviking/
+.idea/
+.vscode/

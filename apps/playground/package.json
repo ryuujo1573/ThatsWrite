@@ -1,0 +1,30 @@
+{
+  "name": "@thatswrite/playground",
+  "private": true,
+  "license": "BSD-3-Clause",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json",
+    "cf:dev": "wrangler dev",
+    "cf:deploy": "pnpm build && wrangler deploy"
+  },
+  "dependencies": {
+    "@thatswrite/core": "workspace:*",
+    "@thatswrite/react": "workspace:*",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@vitejs/plugin-react": "^6.4.0",
+    "daisyui": "^5.8.3",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.6",
+    "wrangler": "^4.177.0"
+  }
+}

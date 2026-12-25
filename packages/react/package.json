@@ -1,0 +1,36 @@
+{
+  "name": "@thatswrite/react",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "React 19 editor, read-only view and toolbar for ThatsWrite.",
+  "license": "BSD-3-Clause",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ryuujo1573/ThatsWrite.git",
+    "directory": "packages/react"
+  },
+  "homepage": "https://thatswrite.zako.tv/",
+  "files": ["dist", "src", "!src/__tests__"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./styles.css": "./src/styles/index.css"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@thatswrite/core": "workspace:*",
+    "lucide-react": "^1.96.0",
+    "react-aria-components": "^1.23.0"
+  },
+  "peerDependencies": {
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  }
+}
