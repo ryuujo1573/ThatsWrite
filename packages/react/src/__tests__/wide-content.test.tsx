@@ -1,7 +1,7 @@
 import { act } from "react";
 import { renderToString } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
-import { ThatsWriteView, treeBlockPlugin } from "../index.js";
+import { ThatsWriteEditor, ThatsWriteView, highlightPlugin, treeBlockPlugin } from "../index.js";
 import { mount } from "./test-dom.js";
 
 const tree = "~~~tree\nroot/\n  api/\n    endpoint.ts # 接口说明\n~~~";
@@ -10,6 +10,63 @@ const plugins = [treeBlockPlugin()];
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+it("excludes partial touch targets and reverses the paging arrow at the end of a narrow toolbar", () => {
+  const observers = new Map<Element, () => void>();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private notify: () => void) {}
+      observe(node: Element) {
+        observers.set(node, this.notify);
+      }
+      unobserve(node: Element) {
+        observers.delete(node);
+      }
+      disconnect() {
+        for (const [node, callback] of observers) {
+          if (callback === this.notify) observers.delete(node);
+        }
+      }
+    },
+  );
+  const { container, unmount } = mount(<ThatsWriteEditor plugins={[highlightPlugin()]} />);
+  const strip = container.querySelector<HTMLElement>(".tw-toolbar-controls")!;
+  const arrow = () => container.querySelector<HTMLButtonElement>(".tw-toolbar-scroll");
+  const highlight = strip.querySelector<HTMLElement>(".tw-toolbar-btn-hl")!;
+  let width = 277;
+  Object.defineProperty(strip.parentElement, "clientWidth", { get: () => width + 40 });
+  Object.defineProperties(strip, {
+    clientWidth: { get: () => width },
+    scrollWidth: { value: 628 },
+  });
+  Object.defineProperties(highlight, {
+    offsetLeft: { value: 250 },
+    offsetWidth: { value: 40 },
+  });
+  act(() => observers.get(strip)!());
+  expect(strip.style.getPropertyValue("--tw-trim-right")).toBe("27px");
+  expect(arrow()?.getAttribute("aria-label")).toBe("显示更多排版工具");
+  const scrollTo = (left: number) =>
+    act(() => {
+      strip.scrollLeft = left;
+      strip.dispatchEvent(new Event("scroll"));
+    });
+  scrollTo(282);
+  expect(strip.style.getPropertyValue("--tw-trim-left")).toBe("8px");
+  expect(strip.style.getPropertyValue("--tw-trim-right")).toBe("0px");
+  scrollTo(351);
+  expect(arrow()?.getAttribute("aria-label")).toBe("返回排版工具开头");
+  act(() => arrow()!.click());
+  expect(strip.scrollLeft).toBe(0);
+  width = 650;
+  act(() => observers.get(strip)!());
+  expect(arrow()).toBeNull();
+  expect(strip.style.getPropertyValue("--tw-trim-left")).toBe("0px");
+  expect(strip.style.getPropertyValue("--tw-trim-right")).toBe("0px");
+  unmount();
+  expect(observers.has(strip)).toBe(false);
 });
 
 it("preserves table headers, links and empty cells while keeping the tree title outside the scroller", () => {

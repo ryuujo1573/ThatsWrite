@@ -66,21 +66,44 @@ function FormatStrip({ children }: { children: ReactNode }) {
     const node = strip.current;
     const area = node?.parentElement;
     if (!node || !area || typeof ResizeObserver === "undefined") return;
+    let bounds: { start: number; end: number }[] = [];
+    const onScroll = () => {
+      const left = node.scrollLeft;
+      const right = left + node.clientWidth;
+      setAtStart(left <= 1);
+      setAtEnd(right >= node.scrollWidth - 1);
+      // Leave partial controls out of the hit area. Keep native scrolling
+      // and keyboard focus, including on a tablet paired with a trackpad.
+      let trimLeft = 0;
+      let trimRight = 0;
+      for (const { start, end } of bounds) {
+        if (start < left - 1 && end > left) trimLeft = end - left;
+        if (end > right + 1 && start < right) trimRight = right - start;
+      }
+      node.style.setProperty("--tw-trim-left", `${trimLeft}px`);
+      node.style.setProperty("--tw-trim-right", `${trimRight}px`);
+    };
     const measure = () => {
       // Compare against the full area, including the space taken by the arrow itself.
-      setOverflow(node.scrollWidth > area.clientWidth + 1);
-      setAtStart(node.scrollLeft <= 1);
-      setAtEnd(node.scrollLeft + node.clientWidth >= node.scrollWidth - 1);
+      const overflow = node.scrollWidth > area.clientWidth + 1;
+      setOverflow(overflow);
+      bounds = overflow
+        ? [...node.querySelectorAll<HTMLElement>("button, select")].map((control) => ({
+            start: control.offsetLeft,
+            end: control.offsetLeft + control.offsetWidth,
+          }))
+        : [];
+      onScroll();
     };
     const observer = new ResizeObserver(measure);
     observer.observe(area);
     observer.observe(node);
     for (const child of node.children) observer.observe(child);
-    node.addEventListener("scroll", measure);
+    node.addEventListener("scroll", onScroll);
     measure();
     return () => {
       observer.disconnect();
-      node.removeEventListener("scroll", measure);
+      node.removeEventListener("scroll", onScroll);
     };
   }, []);
 

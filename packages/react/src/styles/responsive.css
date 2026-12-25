@@ -33,11 +33,19 @@
   }
 
   .tw-toolbar-controls {
+    position: relative;
     scroll-padding-inline: var(--tw-space-2);
     overscroll-behavior-y: auto;
   }
 
-  /* A soft edge indicates that the strip can scroll without hiding the focus ring. */
+  /* A partial glyph is not a useful touch target. Keyboard focus always
+     reveals the entire strip so the browser can bring the next item into view. */
+  .tw-toolbar-controls:is([data-overflow-start="true"], [data-overflow-end="true"]):not(
+      :focus-within
+    ) {
+    clip-path: inset(0 var(--tw-trim-right, 0px) 0 var(--tw-trim-left, 0px));
+  }
+
   .tw-toolbar-controls[data-overflow-end="true"]:not(:focus-within) {
     mask-image: linear-gradient(to left, transparent, currentColor var(--tw-space-3));
   }
