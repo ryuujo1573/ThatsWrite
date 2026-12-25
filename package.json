@@ -17,6 +17,7 @@
     "format": "oxfmt packages apps",
     "format:check": "oxfmt --check packages apps",
     "cf:dev": "pnpm --filter @thatswrite/playground cf:dev",
+    "cf:release": "node scripts/release-playground.mjs",
     "cf:deploy": "pnpm --filter @thatswrite/playground cf:deploy"
   },
   "devDependencies": {

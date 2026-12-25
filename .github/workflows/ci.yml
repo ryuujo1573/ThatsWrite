@@ -31,6 +31,7 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm format:check
+      - run: node --check scripts/release-playground.mjs
       - run: pnpm test
       - run: pnpm build
       - name: Check package entry points and static assets
