@@ -189,11 +189,16 @@ describe("Replacing plugins in a running editor", () => {
     (initialMode) => {
       const onChange = vi.fn();
       const editor = createTestEditor("> # Inside", {
-        plugins: [outlinePlugin()], initialMode, onChange, readOnly: true,
+        plugins: [outlinePlugin()],
+        initialMode,
+        onChange,
+        readOnly: true,
       });
       const { view } = editor;
       function press(key: string) {
-        document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+        );
       }
       expect(goToHeading(view, getEditorHeadings(view)[0]!)).toBe(true);
       expect(document.activeElement).toBe(view.contentDOM);
@@ -217,7 +222,10 @@ describe("Replacing plugins in a running editor", () => {
 
   it("lets Tab move between embedded controls after leaving the last cell without editing the table", () => {
     const doc = [
-      "- [ ] task", "~~~tree\nroot/\n~~~", "~~~math\nx\n~~~", "~~~ts\nlet x\n~~~",
+      "- [ ] task",
+      "~~~tree\nroot/\n~~~",
+      "~~~math\nx\n~~~",
+      "~~~ts\nlet x\n~~~",
       "| A | B |\n| --- | --- |\n|  |  |",
     ].join("\n\n");
     const editor = createTestEditor(doc, {
@@ -228,7 +236,10 @@ describe("Replacing plugins in a running editor", () => {
     view.dispatch({ selection: { anchor: last } });
     const press = (node: Element, key: string) => {
       const event = new KeyboardEvent("keydown", {
-        key, keyCode: key === "Tab" ? 9 : 27, bubbles: true, cancelable: true,
+        key,
+        keyCode: key === "Tab" ? 9 : 27,
+        bubbles: true,
+        cancelable: true,
       });
       node.dispatchEvent(event);
       return event.defaultPrevented;
@@ -238,7 +249,12 @@ describe("Replacing plugins in a running editor", () => {
     // Keep focus on the controls after CM's temporary Tab focus mode expires.
     const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3000);
     try {
-      for (const selector of [".tw-task-checkbox", ".tw-tree-edit-btn", ".tw-math-edit", ".tw-code-copy"]) {
+      for (const selector of [
+        ".tw-task-checkbox",
+        ".tw-tree-edit-btn",
+        ".tw-math-edit",
+        ".tw-code-copy",
+      ]) {
         const control = view.dom.querySelector<HTMLElement>(selector)!;
         control.focus();
         expect(press(control, "Tab"), selector).toBe(false);
@@ -320,10 +336,9 @@ describe("cjkEmphasisPlugin & shared parser", () => {
     expect(collectTypedSlices("中文**（重点）**中文", "StrongEmphasis", cjkPlugins)).toEqual([
       "**（重点）**",
     ]);
-    expect(collectTypedSlices("中文**《书名》**与**「引用」**", "StrongEmphasis", cjkPlugins)).toEqual([
-      "**《书名》**",
-      "**「引用」**",
-    ]);
+    expect(
+      collectTypedSlices("中文**《书名》**与**「引用」**", "StrongEmphasis", cjkPlugins),
+    ).toEqual(["**《书名》**", "**「引用」**"]);
   });
 
   it("supports triple-asterisk bold+italic and standard English emphasis without false positives", () => {
@@ -331,9 +346,9 @@ describe("cjkEmphasisPlugin & shared parser", () => {
     expect(collectTypedSlices(triple, "StrongEmphasis", cjkPlugins)).toEqual(["***“粗斜体”***"]);
     expect(collectTypedSlices(triple, "Emphasis", cjkPlugins)).toEqual(["*“粗斜体”*"]);
 
-    expect(collectTypedSlices("Hello **world** and *italic*", "StrongEmphasis", cjkPlugins)).toEqual(
-      ["**world**"],
-    );
+    expect(
+      collectTypedSlices("Hello **world** and *italic*", "StrongEmphasis", cjkPlugins),
+    ).toEqual(["**world**"]);
     expect(collectTypedSlices("Hello **world** and *italic*", "Emphasis", cjkPlugins)).toEqual([
       "*italic*",
     ]);
@@ -786,7 +801,13 @@ describe("Safe URL validation & link/image commands", () => {
 
 describe("treeBlockPlugin & parseTreeBlock", () => {
   it("only replaces complete top-level tree fences and looks up the current position on re-entry", () => {
-    const source = ["开头", "  ~~~~TREE  \nroot/\n  child\n  ~~~~", "~~~tree extra\nraw\n~~~", "> ~~~tree\n> nested\n> ~~~", "~~~tree\nunfinished"].join("\n\n");
+    const source = [
+      "开头",
+      "  ~~~~TREE  \nroot/\n  child\n  ~~~~",
+      "~~~tree extra\nraw\n~~~",
+      "> ~~~tree\n> nested\n> ~~~",
+      "~~~tree\nunfinished",
+    ].join("\n\n");
     const editor = createTestEditor(source, { plugins: [treeBlockPlugin()] });
     const { view } = editor;
     expect(view.dom.querySelectorAll(".tw-tree-block")).toHaveLength(1);
@@ -859,7 +880,9 @@ describe("treeBlockPlugin & parseTreeBlock", () => {
   });
 
   it("parses pure indentation with tabs or auto-inferred spaces (4-space)", () => {
-    const tabSource = ["workspace/", "\tpackages/", "\t\tcore/", "\t\treact/", "\tapps/"].join("\n");
+    const tabSource = ["workspace/", "\tpackages/", "\t\tcore/", "\t\treact/", "\tapps/"].join(
+      "\n",
+    );
     const tabRows = flattenTreeNodes(parseTreeBlock(tabSource));
     expect(tabRows.map((r) => `${r.prefix}${r.node.label}`)).toEqual([
       "workspace/",
@@ -869,12 +892,7 @@ describe("treeBlockPlugin & parseTreeBlock", () => {
       "└── apps/",
     ]);
 
-    const space4Source = [
-      "project/",
-      "    docs/",
-      "        guide.md",
-      "    README.md",
-    ].join("\n");
+    const space4Source = ["project/", "    docs/", "        guide.md", "    README.md"].join("\n");
     const space4Rows = flattenTreeNodes(parseTreeBlock(space4Source));
     expect(space4Rows.map((r) => `${r.prefix}${r.node.label}`)).toEqual([
       "project/",

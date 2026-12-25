@@ -147,10 +147,18 @@ const SAFE_URL_PROTOCOLS = new Set(["http:", "https:", "mailto:", "tel:"]);
 export function isSafeUrl(rawUrl: string, { allowDataImage = false } = {}): boolean {
   const trimmed = rawUrl.trim();
   if (!trimmed) return false;
-  if (trimmed.startsWith("/") || trimmed.startsWith("./") || trimmed.startsWith("../") || trimmed.startsWith("#")) {
+  if (
+    trimmed.startsWith("/") ||
+    trimmed.startsWith("./") ||
+    trimmed.startsWith("../") ||
+    trimmed.startsWith("#")
+  ) {
     return true;
   }
-  if (allowDataImage && /^data:image\/(?:png|jpe?g|gif|webp|avif|svg\+xml);base64,/i.test(trimmed)) {
+  if (
+    allowDataImage &&
+    /^data:image\/(?:png|jpe?g|gif|webp|avif|svg\+xml);base64,/i.test(trimmed)
+  ) {
     return true;
   }
   try {

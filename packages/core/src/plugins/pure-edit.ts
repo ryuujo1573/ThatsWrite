@@ -246,7 +246,12 @@ export function createPureEditExtension(plugins: readonly ThatsWritePlugin[] = [
     if (tr.isUserEvent("input.type")) {
       const tree = treeForEdit(tr);
       if (!tree) return tr;
-      let escapeEdit: { from: number; to: number; insert: string; moveCursorToEnd?: boolean } | null = null;
+      let escapeEdit: {
+        from: number;
+        to: number;
+        insert: string;
+        moveCursorToEnd?: boolean;
+      } | null = null;
 
       tr.changes.iterChanges((fromA, toA, fromB, toB, inserted) => {
         if (escapeEdit || fromA !== toA) return;
@@ -297,13 +302,20 @@ export function createPureEditExtension(plugins: readonly ThatsWritePlugin[] = [
       });
 
       if (escapeEdit) {
-        const edit = escapeEdit as { from: number; to: number; insert: string; moveCursorToEnd?: boolean };
+        const edit = escapeEdit as {
+          from: number;
+          to: number;
+          insert: string;
+          moveCursorToEnd?: boolean;
+        };
         return [
           tr,
           {
             sequential: true,
             changes: { from: edit.from, to: edit.to, insert: edit.insert },
-            ...(edit.moveCursorToEnd ? { selection: { anchor: edit.from + edit.insert.length } } : {}),
+            ...(edit.moveCursorToEnd
+              ? { selection: { anchor: edit.from + edit.insert.length } }
+              : {}),
             annotations: formatCommandAnnotation.of(true),
           },
         ];

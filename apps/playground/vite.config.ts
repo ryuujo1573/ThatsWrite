@@ -18,8 +18,16 @@ export default defineConfig({
               priority: 10,
               test: /node_modules\/(?:@codemirror\/(?:state|view|commands|language)|@lezer\/(?:common|highlight))\//,
             },
-            { name: "languages", tags: ["$initial"], test: /node_modules\/(?:@codemirror|@lezer)\// },
-            { name: "ui", tags: ["$initial"], test: /node_modules\/(?:react|react-dom|react-aria-components)\// },
+            {
+              name: "languages",
+              tags: ["$initial"],
+              test: /node_modules\/(?:@codemirror|@lezer)\//,
+            },
+            {
+              name: "ui",
+              tags: ["$initial"],
+              test: /node_modules\/(?:react|react-dom|react-aria-components)\//,
+            },
           ],
         },
       },

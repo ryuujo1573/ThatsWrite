@@ -1,16 +1,20 @@
 {
   "name": "@thatswrite/react",
   "version": "0.1.0",
-  "type": "module",
   "description": "React 19 editor, read-only view and toolbar for ThatsWrite.",
+  "homepage": "https://thatswrite.zako.tv/",
   "license": "BSD-3-Clause",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ryuujo1573/ThatsWrite.git",
     "directory": "packages/react"
   },
-  "homepage": "https://thatswrite.zako.tv/",
-  "files": ["dist", "src", "!src/__tests__"],
+  "files": [
+    "dist",
+    "src",
+    "!src/__tests__"
+  ],
+  "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

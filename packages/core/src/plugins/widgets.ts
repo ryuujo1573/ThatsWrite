@@ -52,7 +52,6 @@ export class TaskCheckboxWidget extends WidgetType {
     label.appendChild(checkbox);
     return label;
   }
-
 }
 
 export class BulletMarkerWidget extends WidgetType {

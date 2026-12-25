@@ -287,7 +287,9 @@ function renderListItem(
           aria-label={checked ? "已完成任务" : "未完成任务"}
         />
         <div>
-          <span>{renderInlineChildren(taskNode, source, flags, `${key}-t`, contentStart, taskNode.to)}</span>
+          <span>
+            {renderInlineChildren(taskNode, source, flags, `${key}-t`, contentStart, taskNode.to)}
+          </span>
           {restChildren}
         </div>
       </li>
@@ -568,7 +570,8 @@ function renderNode(
           ? source.slice(open.to, close.from)
           : source.slice(node.from, node.to);
       for (let parent = node.parent; parent; parent = parent.parent) {
-        if (parent.name === "TableCell") return <code key={key}>{code.replaceAll("\\|", "|")}</code>;
+        if (parent.name === "TableCell")
+          return <code key={key}>{code.replaceAll("\\|", "|")}</code>;
       }
       return <code key={key}>{code}</code>;
     }

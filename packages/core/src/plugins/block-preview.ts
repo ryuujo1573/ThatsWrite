@@ -50,7 +50,8 @@ export function createBlockPreviewField(collect: (state: EditorState) => Decorat
         state.readOnly !== startState.readOnly ||
         state.field(editorModeField) !== startState.field(editorModeField) ||
         syntaxTree(state) !== syntaxTree(startState)
-      ) return build(state);
+      )
+        return build(state);
       if (!tr.selection || state.readOnly || !value.blocks.size) return value;
       const visible = visibleBlocks(state, value.blocks);
       return visible === value.visible ? value : { blocks: value.blocks, visible };
@@ -79,7 +80,8 @@ export function createFencePreviewField(
       const source = doc.sliceString(first.to + 1, last.from - 1);
       if (!source.trim()) continue;
       const widgets = create(source, state.readOnly);
-      if (widgets) blocks.push(Decoration.replace({ ...widgets, block: true }).range(first.from, last.to));
+      if (widgets)
+        blocks.push(Decoration.replace({ ...widgets, block: true }).range(first.from, last.to));
     }
     return Decoration.set(blocks);
   });

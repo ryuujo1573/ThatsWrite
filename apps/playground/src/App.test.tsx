@@ -36,7 +36,13 @@ afterEach(() => {
 
 function load(doc?: string) {
   if (doc) window.history.replaceState({}, "", "/?doc=" + doc);
-  act(() => root.render(<StrictMode><App /></StrictMode>));
+  act(() =>
+    root.render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    ),
+  );
 }
 
 function click(selector: string) {
@@ -59,7 +65,7 @@ function showLibrary() {
 
 const content = () => host.querySelector<HTMLElement>(".pg-primary .cm-content")!;
 const raw = () => host.querySelector(".playground-ssot-pre")?.textContent;
-const toggleRaw = () => click('.pg-status button[aria-expanded]');
+const toggleRaw = () => click(".pg-status button[aria-expanded]");
 const main = SAMPLE_DOCS[0]!.content;
 
 describe("Plugin workbench", () => {
@@ -116,7 +122,11 @@ describe("Plugin workbench", () => {
     showLibrary();
     expect(host.querySelectorAll(".library-item input:checked")).toHaveLength(10);
     click('.library-footer button[title="关闭全部插件"]');
-    expect(host.querySelector(".tw-tools-trigger, .tw-outline-trigger, .tw-writing-stats, .tw-table-preview")).toBeNull();
+    expect(
+      host.querySelector(
+        ".tw-tools-trigger, .tw-outline-trigger, .tw-writing-stats, .tw-table-preview",
+      ),
+    ).toBeNull();
     expect(host.querySelectorAll(".library-item input:checked")).toHaveLength(0);
     click('button[aria-label="分屏对比"]');
     expect(content()).toBe(original);
@@ -124,7 +134,9 @@ describe("Plugin workbench", () => {
     const shortcut = (key: "z" | "y") => {
       act(() => {
         original.focus();
-        original.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: true, bubbles: true, cancelable: true }));
+        original.dispatchEvent(
+          new KeyboardEvent("keydown", { key, ctrlKey: true, bubbles: true, cancelable: true }),
+        );
       });
     };
     shortcut("z");
@@ -157,9 +169,13 @@ describe("Plugin workbench", () => {
     click('button[aria-label="切换只读模式"]');
     click('button[aria-label="双实例联动"]');
     expect(host.querySelectorAll('.cm-content[contenteditable="false"]')).toHaveLength(2);
-    expect(host.querySelector(".pg-caption button, .tw-task-checkbox:enabled, .tw-table-edit, .tw-math-edit, .tw-tree-edit-btn")).toBeNull();
+    expect(
+      host.querySelector(
+        ".pg-caption button, .tw-task-checkbox:enabled, .tw-table-edit, .tw-math-edit, .tw-tree-edit-btn",
+      ),
+    ).toBeNull();
     choose("guide");
-    expect(raw()).toBe(SAMPLE_DOCS.find(doc => doc.id === "guide")!.content);
+    expect(raw()).toBe(SAMPLE_DOCS.find((doc) => doc.id === "guide")!.content);
     choose("field-notes");
     expect(raw()).toBe(changed);
     click('button[aria-label="切换只读模式"]');
@@ -171,7 +187,7 @@ describe("Plugin workbench", () => {
     load("guide");
     toggleRaw();
     const source = raw();
-    expect(source).toBe(SAMPLE_DOCS.find(doc => doc.id === "guide")!.content);
+    expect(source).toBe(SAMPLE_DOCS.find((doc) => doc.id === "guide")!.content);
     showLibrary();
     click('input[aria-label="切换段落专注插件"]');
     expect(host.querySelectorAll(".library-item input:checked")).toHaveLength(11);

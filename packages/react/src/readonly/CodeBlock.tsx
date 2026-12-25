@@ -17,15 +17,15 @@ function CopyCodeButton({ code }: { code: string }) {
   }
 
   return (
-        <button
-          type="button"
-          className="tw-code-copy"
-          aria-live="polite"
-          aria-busy={status === "copying"}
-          onClick={() => void copy()}
-        >
-          {status === "copied" ? "已复制" : status === "failed" ? "复制失败" : "复制代码"}
-        </button>
+    <button
+      type="button"
+      className="tw-code-copy"
+      aria-live="polite"
+      aria-busy={status === "copying"}
+      onClick={() => void copy()}
+    >
+      {status === "copied" ? "已复制" : status === "failed" ? "复制失败" : "复制代码"}
+    </button>
   );
 }
 

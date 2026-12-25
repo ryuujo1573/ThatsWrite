@@ -127,7 +127,8 @@ export function insertCallout(view: EditorView, kind: CalloutKind): boolean {
     state.selection.ranges.length !== 1 ||
     !state.facet(calloutEnabled) ||
     !Object.hasOwn(CALLOUT_LABELS, kind)
-  ) return false;
+  )
+    return false;
 
   const { doc, selection } = state;
   const range = selection.main;
@@ -183,7 +184,8 @@ export function insertCallout(view: EditorView, kind: CalloutKind): boolean {
     quote?.from !== start ||
     quote.to !== end ||
     getCalloutHeader(quote, candidate.source)?.kind !== kind
-  ) return false;
+  )
+    return false;
 
   // Separating prose can expose a new block opener in unselected text.
   // For example, a formerly inline HTML tag can swallow later headings.
@@ -200,7 +202,8 @@ export function insertCallout(view: EditorView, kind: CalloutKind): boolean {
     right?.name !== next?.name ||
     (next && right?.to !== next.to + delta) ||
     (next && next.from > last.to && right?.from !== next.from + delta)
-  ) return false;
+  )
+    return false;
 
   view.dispatch(tr);
   return true;

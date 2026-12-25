@@ -1,8 +1,8 @@
 {
   "name": "@thatswrite/playground",
+  "version": "0.1.0",
   "private": true,
   "license": "BSD-3-Clause",
-  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

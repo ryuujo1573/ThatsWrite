@@ -33,7 +33,11 @@
     --tw-callout-symbol: "✦";
   }
 
-  :is(.tw-callout, .tw-callout-line, .tw-callout-options .tw-tool-option)[data-callout="IMPORTANT"] {
+  :is(
+    .tw-callout,
+    .tw-callout-line,
+    .tw-callout-options .tw-tool-option
+  )[data-callout="IMPORTANT"] {
     --tw-callout-ink: var(--tw-callout-important);
     --tw-callout-symbol: "◆";
   }

@@ -188,7 +188,8 @@ export function parseTreeBlock(source: string): TreeNode[] {
   }
 
   const firstLine = parsedLines[0]!;
-  const hasUnbulletedRoot = firstLine.bulletCount === 0 && firstLine.leadingTabs === 0 && firstLine.leadingSpaces === 0;
+  const hasUnbulletedRoot =
+    firstLine.bulletCount === 0 && firstLine.leadingTabs === 0 && firstLine.leadingSpaces === 0;
 
   const roots: TreeNode[] = [];
   const stack: TreeNode[] = [];

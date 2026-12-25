@@ -39,10 +39,13 @@ export function HighlightPopover({
   };
 
   return (
-    <DialogTrigger isOpen={isOpen} onOpenChange={(open) => {
-      returnFocus.current = null;
-      setIsOpen(open);
-    }}>
+    <DialogTrigger
+      isOpen={isOpen}
+      onOpenChange={(open) => {
+        returnFocus.current = null;
+        setIsOpen(open);
+      }}
+    >
       <Button
         aria-label="荧光笔高亮"
         className="tw-toolbar-btn tw-toolbar-btn-hl"
@@ -50,13 +53,14 @@ export function HighlightPopover({
         isDisabled={disabled}
       >
         <Highlighter size={15} aria-hidden="true" />
-        <span
-          className="tw-hl-indicator"
-          data-color={activeColor ?? "yellow"}
-          aria-hidden="true"
-        />
+        <span className="tw-hl-indicator" data-color={activeColor ?? "yellow"} aria-hidden="true" />
       </Button>
-      <Popover className="tw-popover" placement="bottom start" offset={8} restoreFocus={returnFocus}>
+      <Popover
+        className="tw-popover"
+        placement="bottom start"
+        offset={8}
+        restoreFocus={returnFocus}
+      >
         <Dialog className="tw-popover-dialog" aria-label="选择荧光笔颜色">
           <p className="tw-popover-title">七色荧光笔</p>
           <div className="tw-hl-grid" role="group" aria-label="高亮颜色列表">
@@ -79,11 +83,7 @@ export function HighlightPopover({
               );
             })}
           </div>
-          <button
-            type="button"
-            className="tw-hl-clear-btn"
-            onClick={() => handleChoose(null)}
-          >
+          <button type="button" className="tw-hl-clear-btn" onClick={() => handleChoose(null)}>
             <Eraser size={13} aria-hidden="true" />
             <span>清除高亮</span>
           </button>

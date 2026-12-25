@@ -215,7 +215,9 @@ const emphasis = Decoration.line({ class: "tw-code-emphasis" });
 // CodeMirror passes the first token of CodeInfo to this hook. Strip only
 // syntactically valid annotations, leaving actual line bounds to the renderer.
 function resolveCodeLanguage(info: string) {
-  return isCodeBlockSupported(info) ? parseRanges(info, Number.MAX_SAFE_INTEGER)?.language : undefined;
+  return isCodeBlockSupported(info)
+    ? parseRanges(info, Number.MAX_SAFE_INTEGER)?.language
+    : undefined;
 }
 
 export function codeBlockPlugin(): ThatsWritePlugin {

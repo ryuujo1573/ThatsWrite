@@ -18,7 +18,11 @@ export {
   setCodeBlockLanguage,
 } from "./plugins/code-block-plugin.js";
 export { FOCUS_PLUGIN_NAME, focusPlugin } from "./plugins/focus-plugin.js";
-export { MATH_BLOCK_PLUGIN_NAME, mathBlockPlugin, mountMathBlock } from "./plugins/math-block-plugin.js";
+export {
+  MATH_BLOCK_PLUGIN_NAME,
+  mathBlockPlugin,
+  mountMathBlock,
+} from "./plugins/math-block-plugin.js";
 export {
   TABLE_EDITING_PLUGIN_NAME,
   insertTable,
@@ -71,22 +75,13 @@ export {
   type TreeNode,
   type TreeNodeKind,
 } from "./markdown/tree-parser.js";
-export {
-  CJK_EMPHASIS_PLUGIN_NAME,
-  cjkEmphasisPlugin,
-} from "./plugins/cjk-emphasis-plugin.js";
+export { CJK_EMPHASIS_PLUGIN_NAME, cjkEmphasisPlugin } from "./plugins/cjk-emphasis-plugin.js";
 export {
   createThreeModeDecorationPlugin,
   threeModeDecorationPlugin,
 } from "./plugins/decoration-engine.js";
-export {
-  HIGHLIGHT_PLUGIN_NAME,
-  highlightPlugin,
-} from "./plugins/highlight-plugin.js";
-export {
-  TREE_BLOCK_PLUGIN_NAME,
-  treeBlockPlugin,
-} from "./plugins/tree-block-plugin.js";
+export { HIGHLIGHT_PLUGIN_NAME, highlightPlugin } from "./plugins/highlight-plugin.js";
+export { TREE_BLOCK_PLUGIN_NAME, treeBlockPlugin } from "./plugins/tree-block-plugin.js";
 export {
   insertCodeBlock,
   insertHorizontalRule,

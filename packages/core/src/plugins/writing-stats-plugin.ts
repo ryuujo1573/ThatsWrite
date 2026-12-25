@@ -89,7 +89,8 @@ export function computeWritingStats(
         !node.node.getChild("URL") &&
         !node.node.getChild("LinkLabel") &&
         node.node.getChildren("LinkMark").length === 2
-      ) return false;
+      )
+        return false;
       const escape = node.name === "Escape";
       if (!escape && !excluded.has(node.name) && !node.name.endsWith("Mark")) return;
       countUntil(Math.min(node.from, to));

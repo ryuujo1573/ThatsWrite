@@ -32,7 +32,11 @@ function toggleInlineWrap(view: EditorView, open: string, close: string = open):
 
   // Check if selected text itself starts with open and ends with close
   const selected = doc.sliceString(from, to);
-  if (selected.startsWith(open) && selected.endsWith(close) && selected.length >= open.length + close.length) {
+  if (
+    selected.startsWith(open) &&
+    selected.endsWith(close) &&
+    selected.length >= open.length + close.length
+  ) {
     const unwrapped = selected.slice(open.length, selected.length - close.length);
     view.dispatch({
       changes: { from, to, insert: unwrapped },
@@ -75,7 +79,11 @@ export function toggleInlineCode(view: EditorView): boolean {
  */
 export function setHighlight(view: EditorView, color: HighlightColor | null): boolean {
   const { state } = view;
-  if (state.readOnly || !state.facet(highlightEnabled) || (color !== null && !isHighlightColor(color))) {
+  if (
+    state.readOnly ||
+    !state.facet(highlightEnabled) ||
+    (color !== null && !isHighlightColor(color))
+  ) {
     return false;
   }
   const { from, to } = state.selection.main;
@@ -83,12 +91,18 @@ export function setHighlight(view: EditorView, color: HighlightColor | null): bo
   // A grammar switch can leave the selection beyond the parsed viewport.
   const end = Math.min(doc.length, to + 2);
   const current = syntaxTree(state);
-  const tree = current.length >= end && syntaxTreeAvailable(state, end)
-    ? current
-    : documentSnapshot(state).tree;
+  const tree =
+    current.length >= end && syntaxTreeAvailable(state, end)
+      ? current
+      : documentSnapshot(state).tree;
 
   // Find if cursor/selection is currently inside a Highlight node
-  let activeNode: { from: number; to: number; fullTo: number; currentColor: HighlightColor } | null = null;
+  let activeNode: {
+    from: number;
+    to: number;
+    fullTo: number;
+    currentColor: HighlightColor;
+  } | null = null;
   tree.iterate({
     from: Math.max(0, from - 2),
     to: Math.min(doc.length, to + 2),
@@ -338,7 +352,7 @@ export function insertLink(view: EditorView, url: string, label?: string): boole
   const { state } = view;
   const { from, to } = state.selection.main;
   const selected = state.doc.sliceString(from, to);
-  const linkText = (label?.trim() || selected || trimmedUrl);
+  const linkText = label?.trim() || selected || trimmedUrl;
   const markdown = `[${linkText}](${trimmedUrl})`;
 
   view.dispatch({

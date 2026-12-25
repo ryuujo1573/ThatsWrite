@@ -16,8 +16,11 @@ describe("ThatsWriteEditor", () => {
   it("reconfigures the same CodeMirror DOM when changing plugins without replacing uncontrolled edits", () => {
     const onChange = vi.fn();
     const editor = (enabled: boolean) => (
-      <ThatsWriteEditor defaultValue="- [ ] ==test==" onChange={onChange}
-        plugins={enabled ? [highlightPlugin()] : []} />
+      <ThatsWriteEditor
+        defaultValue="- [ ] ==test=="
+        onChange={onChange}
+        plugins={enabled ? [highlightPlugin()] : []}
+      />
     );
     const { container, rerender } = mount(editor(false));
     const original = container.querySelector(".cm-content");
@@ -79,9 +82,7 @@ describe("ThatsWriteEditor", () => {
 
   it("shows single-line first-focus mode hint and remembers dismissal in localStorage", () => {
     const hintKey = "thatswrite:test-hint-dismissed";
-    const { container } = mount(
-      <ThatsWriteEditor defaultValue="正文" hintStorageKey={hintKey} />,
-    );
+    const { container } = mount(<ThatsWriteEditor defaultValue="正文" hintStorageKey={hintKey} />);
 
     expect(container.querySelector(".tw-mode-hint")).toBeNull();
 
@@ -123,7 +124,9 @@ describe("ThatsWriteEditor", () => {
       />,
     );
 
-    const hlTrigger = container.querySelector<HTMLButtonElement>('button[aria-label="荧光笔高亮"]')!;
+    const hlTrigger = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="荧光笔高亮"]',
+    )!;
     expect(hlTrigger).not.toBeNull();
     act(() => {
       hlTrigger.click();
@@ -133,7 +136,9 @@ describe("ThatsWriteEditor", () => {
     const swatches = document.body.querySelectorAll<HTMLButtonElement>(".tw-hl-swatch-btn");
     expect(swatches.length).toBe(7);
 
-    const pinkBtn = document.body.querySelector<HTMLButtonElement>('button[aria-label="粉色高亮"]')!;
+    const pinkBtn = document.body.querySelector<HTMLButtonElement>(
+      'button[aria-label="粉色高亮"]',
+    )!;
     expect(pinkBtn).not.toBeNull();
     act(() => {
       pinkBtn.click();
@@ -146,11 +151,11 @@ describe("ThatsWriteEditor", () => {
 
   it("validates link URL protocol in React Aria LinkImagePopover and rejects javascript:", () => {
     const onChange = vi.fn();
-    const { container } = mount(
-      <ThatsWriteEditor defaultValue="内容" onChange={onChange} />,
-    );
+    const { container } = mount(<ThatsWriteEditor defaultValue="内容" onChange={onChange} />);
 
-    const linkTrigger = container.querySelector<HTMLButtonElement>('button[aria-label="插入链接"]')!;
+    const linkTrigger = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="插入链接"]',
+    )!;
     act(() => {
       linkTrigger.click();
     });
@@ -161,7 +166,10 @@ describe("ThatsWriteEditor", () => {
 
     // Enter unsafe javascript: URL
     act(() => {
-      const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      const nativeSetter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set;
       nativeSetter?.call(urlInput, "javascript:alert(1)");
       urlInput.dispatchEvent(new Event("input", { bubbles: true }));
     });
@@ -176,7 +184,10 @@ describe("ThatsWriteEditor", () => {
 
     // Now enter a safe https:// URL
     act(() => {
-      const nativeSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      const nativeSetter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value",
+      )?.set;
       nativeSetter?.call(urlInput, "https://example.com");
       urlInput.dispatchEvent(new Event("input", { bubbles: true }));
     });
@@ -191,9 +202,7 @@ describe("ThatsWriteEditor", () => {
   });
 
   it("disables formatting controls in readOnly mode while keeping ModeSwitcher usable", () => {
-    const { container } = mount(
-      <ThatsWriteEditor defaultValue="# 只读内容" readOnly />,
-    );
+    const { container } = mount(<ThatsWriteEditor defaultValue="# 只读内容" readOnly />);
 
     const boldBtn = container.querySelector<HTMLButtonElement>('button[aria-label="粗体"]')!;
     const sourceBtn = container.querySelector<HTMLButtonElement>('button[data-mode="source"]')!;
@@ -223,9 +232,7 @@ describe("ThatsWriteView", () => {
 
   it("renders 7-color highlights and preserves unknown highlight attributes when highlightPlugin is enabled", () => {
     const md = "默认 ==黄色重点== 和 ==粉色重点=={.pink} 以及 ==非法属性=={.custom}";
-    const { container } = mount(
-      <ThatsWriteView value={md} plugins={[highlightPlugin()]} />,
-    );
+    const { container } = mount(<ThatsWriteView value={md} plugins={[highlightPlugin()]} />);
 
     const marks = container.querySelectorAll("mark.tw-highlight");
     expect(marks.length).toBe(3);
@@ -240,9 +247,7 @@ describe("ThatsWriteView", () => {
 
   it("supports CJK punctuation-adjacent emphasis when cjkEmphasisPlugin is enabled", () => {
     const md = "中文**“加粗”**示例与中文*“斜体”*示例";
-    const { container } = mount(
-      <ThatsWriteView value={md} plugins={[cjkEmphasisPlugin()]} />,
-    );
+    const { container } = mount(<ThatsWriteView value={md} plugins={[cjkEmphasisPlugin()]} />);
 
     const strong = container.querySelector("strong");
     const em = container.querySelector("em");
@@ -252,14 +257,12 @@ describe("ThatsWriteView", () => {
 
   it("never executes raw HTML and blocks unsafe link/image protocols", () => {
     const md = [
-      '<script>window.__xss = true;</script>',
+      "<script>window.__xss = true;</script>",
       "[安全链接](https://example.com) [危险链接](javascript:alert(1))",
       "![危险图片](javascript:alert(1))",
     ].join("\n\n");
 
-    const { container } = mount(
-      <ThatsWriteView value={md} plugins={recommendedPlugins} />,
-    );
+    const { container } = mount(<ThatsWriteView value={md} plugins={recommendedPlugins} />);
 
     expect(container.querySelector("script")).toBeNull();
     expect(container.textContent).toContain("<script>window.__xss = true;</script>");

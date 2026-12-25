@@ -18,7 +18,9 @@ import {
  * CommonMark + GFM only. Non-GFM syntax (such as 7-color highlights or
  * CJK punctuation emphasis) is opt-in via plugins.
  */
-export function createMarkdownExtensions(extraExtensions: MarkdownConfig[] = []): MarkdownExtension[] {
+export function createMarkdownExtensions(
+  extraExtensions: MarkdownConfig[] = [],
+): MarkdownExtension[] {
   return [GFM, ...extraExtensions];
 }
 
@@ -50,7 +52,9 @@ export function parseImageMarkdown(raw: string): { alt: string; url: string } | 
 /**
  * Parses inline link markdown (`[label](url "title")`) into label text, length, and url.
  */
-export function parseLinkMarkdown(raw: string): { text: string; textLen: number; url: string } | null {
+export function parseLinkMarkdown(
+  raw: string,
+): { text: string; textLen: number; url: string } | null {
   const match = /^\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)$/.exec(raw);
   if (!match) return null;
   const text = match[1] ?? "";

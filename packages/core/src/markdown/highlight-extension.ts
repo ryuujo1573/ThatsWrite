@@ -13,7 +13,9 @@ const ATTR_PATTERN = /^\{\.([a-z]+)\}/;
  * Parses an optional `{.color}` attribute right after a closing `==`.
  * Only colors in the 7-color whitelist are accepted; unknown attributes remain literal text.
  */
-export function parseHighlightColorAttr(slice: string): { color: HighlightColor; length: number } | null {
+export function parseHighlightColorAttr(
+  slice: string,
+): { color: HighlightColor; length: number } | null {
   const match = ATTR_PATTERN.exec(slice);
   if (!match) return null;
   const candidate = match[1];
@@ -73,9 +75,10 @@ export const HighlightExtension: MarkdownConfig = {
  * Extracts the resolved highlight color for a Highlight node in a document.
  * Checks if a whitelisted `{.color}` immediately follows the node's `to` offset.
  */
-export function resolveHighlightColor(
-  docSliceAfterTo: string,
-): { color: HighlightColor; attrLength: number } {
+export function resolveHighlightColor(docSliceAfterTo: string): {
+  color: HighlightColor;
+  attrLength: number;
+} {
   const parsed = parseHighlightColorAttr(docSliceAfterTo);
   if (parsed) {
     return { color: parsed.color, attrLength: parsed.length };

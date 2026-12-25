@@ -288,11 +288,7 @@ export function App() {
           </span>
           <span>{lineCount} 行</span>
         </div>
-        <button
-          type="button"
-          className="pg-button"
-          onClick={copyMarkdown}
-        >
+        <button type="button" className="pg-button" onClick={copyMarkdown}>
           {copied === "success" ? (
             <Check size={14} aria-hidden="true" />
           ) : (

@@ -1,6 +1,12 @@
 import { syntaxTree } from "@codemirror/language";
 import type { Extension, Range } from "@codemirror/state";
-import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from "@codemirror/view";
+import {
+  Decoration,
+  type DecorationSet,
+  EditorView,
+  ViewPlugin,
+  type ViewUpdate,
+} from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
 import { getLinkTarget } from "../markdown/link-target.js";
 import { parseImageMarkdown } from "../markdown/markdown-language.js";
@@ -136,7 +142,8 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
             } else if (setext) {
               hideMarkup(mark.from, last.to);
             } else if (mark === marks[0]) {
-              const spaces = first.text.slice(mark.to - first.from).match(/^[ \t]*/)?.[0].length ?? 0;
+              const spaces =
+                first.text.slice(mark.to - first.from).match(/^[ \t]*/)?.[0].length ?? 0;
               hideMarkup(mark.from, mark.to + spaces);
             } else {
               const prefix = first.text.slice(marks[0]!.to - first.from, mark.from - first.from);
@@ -184,8 +191,7 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
         if (name === "QuoteMark") {
           const line = doc.lineAt(from);
           const active = canReveal && selectionTouchesRange(view, line.from, line.to);
-          const markEnd =
-            to < line.to && doc.sliceString(to, to + 1) === " " ? to + 1 : to;
+          const markEnd = to < line.to && doc.sliceString(to, to + 1) === " " ? to + 1 : to;
           if (active) {
             decos.push(syntaxMarkDeco.range(from, markEnd));
           } else {
@@ -221,7 +227,9 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
               if (active) {
                 decos.push(syntaxMarkDeco.range(line.from, line.to));
               } else {
-                decos.push(Decoration.mark({ class: "tw-codeblock-fence-dim" }).range(line.from, line.to));
+                decos.push(
+                  Decoration.mark({ class: "tw-codeblock-fence-dim" }).range(line.from, line.to),
+                );
               }
             }
           }
@@ -237,9 +245,7 @@ function buildDecorations(view: EditorView, plugins: readonly ThatsWritePlugin[]
             decos.push(activeBackdropDeco.range(from, to));
             decos.push(syntaxMarkDeco.range(from, to));
           } else {
-            decos.push(
-              Decoration.replace({ widget: new HorizontalRuleWidget() }).range(from, to),
-            );
+            decos.push(Decoration.replace({ widget: new HorizontalRuleWidget() }).range(from, to));
           }
           return;
         }

@@ -144,7 +144,6 @@ class TreeBlockWidget extends WidgetType {
     container.appendChild(table);
     return container;
   }
-
 }
 
 const treeBlockDecorationField = createFencePreviewField("tree", (source, readOnly) => {

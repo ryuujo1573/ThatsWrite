@@ -84,7 +84,9 @@ function FormatStrip({ children }: { children: ReactNode }) {
   const label = atEnd ? "返回排版工具开头" : "显示更多排版工具";
   return (
     <div className="tw-format-strip">
-      <div ref={strip} className="tw-toolbar-controls">{children}</div>
+      <div ref={strip} className="tw-toolbar-controls">
+        {children}
+      </div>
       {overflow && (
         <button
           className="tw-toolbar-btn tw-toolbar-scroll"
@@ -98,7 +100,11 @@ function FormatStrip({ children }: { children: ReactNode }) {
             node.scrollLeft = atEnd ? 0 : node.scrollLeft + Math.max(32, node.clientWidth - 28);
           }}
         >
-          {atEnd ? <ChevronLeft size={16} aria-hidden="true" /> : <ChevronRight size={16} aria-hidden="true" />}
+          {atEnd ? (
+            <ChevronLeft size={16} aria-hidden="true" />
+          ) : (
+            <ChevronRight size={16} aria-hidden="true" />
+          )}
         </button>
       )}
     </div>
@@ -146,7 +152,8 @@ export function Toolbar({
     runCommand((view) => insertImage(view, url, label));
   };
 
-  const headingValue = formatState.heading >= 1 && formatState.heading <= 3 ? String(formatState.heading) : "0";
+  const headingValue =
+    formatState.heading >= 1 && formatState.heading <= 3 ? String(formatState.heading) : "0";
 
   return (
     <div className="tw-toolbar" role="toolbar" aria-label="编辑工具栏">

@@ -46,8 +46,17 @@ describe("callout headers", () => {
   );
 
   it.each([
-    "[!NOTE]", "> [!foo]", "> [!NOTE] Title", "> [!tip]-", ">> [!TIP]", "> > [!TIP]",
-    "> [!TIP](url)", "> `[!TIP]`", "    > [!TIP]", ">     [!TIP]", ">\t [!TIP]",
+    "[!NOTE]",
+    "> [!foo]",
+    "> [!NOTE] Title",
+    "> [!tip]-",
+    ">> [!TIP]",
+    "> > [!TIP]",
+    "> [!TIP](url)",
+    "> `[!TIP]`",
+    "    > [!TIP]",
+    ">     [!TIP]",
+    ">\t [!TIP]",
     "> [!NOTE]\n> body",
   ])("rejects %j", (line) => {
     expect(parseCalloutHeader(line)).toBeNull();
@@ -83,8 +92,14 @@ describe("callout decorations", () => {
   });
 
   it.each([
-    "> 普通引用\n> [!NOTE]", "> [!NOTE] 标题", "> [!unknown]", "> > [!NOTE]",
-    "- 列表\n  > [!TIP]", "```md\n> [!NOTE]\n```", "    > [!NOTE]", ">     [!TIP]",
+    "> 普通引用\n> [!NOTE]",
+    "> [!NOTE] 标题",
+    "> [!unknown]",
+    "> > [!NOTE]",
+    "- 列表\n  > [!TIP]",
+    "```md\n> [!NOTE]\n```",
+    "    > [!NOTE]",
+    ">     [!TIP]",
   ])("does not reinterpret %j", (source) => {
     const editor = mount(source);
     expect(editor.view.dom.querySelector("[data-callout]")).toBeNull();
@@ -182,29 +197,34 @@ describe("insertCallout", () => {
   it.each([
     ["a|b\n---|---\n1|2\n3|4", "Table", "TableRow", 2],
     ["- [ ] parent\n  - [ ] child\n  - [ ] next", "BulletList", "ListItem", 1],
-  ] as const)("wraps the entire %s and keeps adjacent blocks intact", (body, type, child, count) => {
-    const source = "# Before\n\n" + body + "\n\n# After";
-    const editor = mount(source);
-    const { view } = editor;
-    const from = source.indexOf(body);
-    view.dispatch({ selection: { anchor: from + body.length, head: from } });
-    const original = view.state.selection;
-    expect(insertCallout(view, "TIP")).toBe(true);
-    const snapshot = documentSnapshot(view.state);
-    const quote = snapshot.tree.topNode.getChild("Blockquote")!;
-    expect(getCalloutHeader(quote, snapshot.source)?.kind).toBe("TIP");
-    expect(quote.getChild(type)?.getChildren(child)).toHaveLength(count);
-    if (type === "BulletList") {
-      const parent = quote.getChild(type)?.getChild("ListItem");
-      expect(parent?.getChild("BulletList")?.getChildren("ListItem")).toHaveLength(2);
-    }
-    expect(quote.prevSibling?.name).toBe("ATXHeading1");
-    expect(quote.nextSibling?.name).toBe("ATXHeading1");
-    expect(snapshot.source).toBe(source.replace(body, "> [!TIP]\n> " + body.replaceAll("\n", "\n> ")));
-    expect(undo(view)).toBe(true);
-    expect(editor.getValue()).toBe(source);
-    expect(view.state.selection.eq(original)).toBe(true);
-  });
+  ] as const)(
+    "wraps the entire %s and keeps adjacent blocks intact",
+    (body, type, child, count) => {
+      const source = "# Before\n\n" + body + "\n\n# After";
+      const editor = mount(source);
+      const { view } = editor;
+      const from = source.indexOf(body);
+      view.dispatch({ selection: { anchor: from + body.length, head: from } });
+      const original = view.state.selection;
+      expect(insertCallout(view, "TIP")).toBe(true);
+      const snapshot = documentSnapshot(view.state);
+      const quote = snapshot.tree.topNode.getChild("Blockquote")!;
+      expect(getCalloutHeader(quote, snapshot.source)?.kind).toBe("TIP");
+      expect(quote.getChild(type)?.getChildren(child)).toHaveLength(count);
+      if (type === "BulletList") {
+        const parent = quote.getChild(type)?.getChild("ListItem");
+        expect(parent?.getChild("BulletList")?.getChildren("ListItem")).toHaveLength(2);
+      }
+      expect(quote.prevSibling?.name).toBe("ATXHeading1");
+      expect(quote.nextSibling?.name).toBe("ATXHeading1");
+      expect(snapshot.source).toBe(
+        source.replace(body, "> [!TIP]\n> " + body.replaceAll("\n", "\n> ")),
+      );
+      expect(undo(view)).toBe(true);
+      expect(editor.getValue()).toBe(source);
+      expect(view.state.selection.eq(original)).toBe(true);
+    },
+  );
 
   it("creates an empty, immediately writable body separated from adjacent quotes", () => {
     const editor = mount("> 上\n\n> 下");

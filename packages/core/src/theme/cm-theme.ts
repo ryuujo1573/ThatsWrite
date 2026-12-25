@@ -10,9 +10,15 @@ export const thatsWriteHighlightStyle = HighlightStyle.define([
   { tag: tags.emphasis, fontStyle: "italic" },
   { tag: tags.strikethrough, textDecoration: "line-through" },
   { tag: tags.link, textDecoration: "underline" },
-  { tag: [tags.keyword, tags.typeName, tags.namespace, tags.className], color: "var(--tw-code-keyword)" },
+  {
+    tag: [tags.keyword, tags.typeName, tags.namespace, tags.className],
+    color: "var(--tw-code-keyword)",
+  },
   { tag: [tags.string, tags.regexp, tags.inserted], color: "var(--tw-code-string)" },
-  { tag: [tags.atom, tags.number, tags.bool, tags.escape, tags.deleted], color: "var(--tw-code-text)" },
+  {
+    tag: [tags.atom, tags.number, tags.bool, tags.escape, tags.deleted],
+    color: "var(--tw-code-text)",
+  },
   { tag: [tags.url, tags.labelName, tags.definition(tags.name)], color: "var(--tw-link-color)" },
   { tag: [tags.comment, tags.meta], color: "var(--tw-text-secondary)" },
   { tag: tags.invalid, color: "var(--tw-danger)" },
@@ -49,10 +55,11 @@ export const thatsWriteTheme = EditorView.theme({
   },
   // Markdown blank separators should leave room for a real insertion
   // caret without adding the height of an entire typeset paragraph.
-  '&[data-tw-mode="pure"] .cm-line:not(.tw-codeblock-line):not(.tw-blockquote-line):has(> br:only-child)': {
-    lineHeight: "1.2",
-    paddingBlock: "0",
-  },
+  '&[data-tw-mode="pure"] .cm-line:not(.tw-codeblock-line):not(.tw-blockquote-line):has(> br:only-child)':
+    {
+      lineHeight: "1.2",
+      paddingBlock: "0",
+    },
   ".cm-panels": {
     backgroundColor: "var(--tw-surface-toolbar)",
     color: "var(--tw-text-secondary)",

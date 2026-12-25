@@ -1,16 +1,20 @@
 {
   "name": "@thatswrite/core",
   "version": "0.1.0",
-  "type": "module",
   "description": "A Markdown editor kernel for CodeMirror 6 with three editing modes and optional plugins.",
+  "homepage": "https://thatswrite.zako.tv/",
   "license": "BSD-3-Clause",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ryuujo1573/ThatsWrite.git",
     "directory": "packages/core"
   },
-  "homepage": "https://thatswrite.zako.tv/",
-  "files": ["dist", "src", "!src/__tests__"],
+  "files": [
+    "dist",
+    "src",
+    "!src/__tests__"
+  ],
+  "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

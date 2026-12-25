@@ -11,7 +11,10 @@ import { Button, Dialog, DialogTrigger, Popover } from "react-aria-components";
 
 type OutlineSource =
   | { view: ThatsWriteEditorInstance["view"] | null; readOnly: boolean }
-  | { headings: readonly OutlineHeading[]; onNavigate: (heading: OutlineHeading) => HTMLElement | null };
+  | {
+      headings: readonly OutlineHeading[];
+      onNavigate: (heading: OutlineHeading) => HTMLElement | null;
+    };
 
 export function OutlinePopover(props: OutlineSource) {
   const [open, setOpen] = useState(false);
@@ -60,7 +63,12 @@ export function OutlinePopover(props: OutlineSource) {
         <ListTree size={16} aria-hidden="true" />
         <span className="tw-tool-label">大纲</span>
       </Button>
-      <Popover className="tw-popover" placement="bottom start" offset={8} restoreFocus={returnFocus}>
+      <Popover
+        className="tw-popover"
+        placement="bottom start"
+        offset={8}
+        restoreFocus={returnFocus}
+      >
         <Dialog className="tw-popover-dialog tw-outline" aria-label="文档大纲">
           <div className="tw-tool-heading">
             <span>文档大纲</span>
@@ -87,7 +95,11 @@ export function OutlinePopover(props: OutlineSource) {
               />
             </div>
           ) : null}
-          {message && <p className="tw-form-error" role="status">{message}</p>}
+          {message && (
+            <p className="tw-form-error" role="status">
+              {message}
+            </p>
+          )}
           <nav className="tw-outline-list" aria-label="章节导航">
             {matches.map((item) => (
               <div className="tw-outline-item" key={item.slug} data-level={needle ? 1 : item.level}>
