@@ -116,3 +116,7 @@ pnpm cf:release --deploy
 第一条命令核对干净工作区、远端 `main` 和成功的 CI 提交，下载该次构建并运行 Wrangler 预演。第二条会重新检查并发布，通过公网逐字节核对入口 HTML、启动脚本、样式和许可文件。合并代码不会自动覆盖生产站点，CI 不保存 Cloudflare 令牌。
 
 自行部署时可以直接下载 Release 中的工作台 ZIP，将解压后的内容发布到站点根目录。使用 Wrangler 部署自己的站点时，先把 [wrangler.jsonc](apps/playground/wrangler.jsonc) 中的 Worker 名与域名换成自己的配置。`pnpm cf:deploy` 会直接构建并上传本地工作区。
+
+## 参与开发
+
+请阅读[提交规范与验证流程](CONTRIBUTING.md)。
