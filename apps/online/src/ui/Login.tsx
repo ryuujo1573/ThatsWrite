@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, Check, Cloud, LockKeyhole, LoaderCircle } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Check, Cloud, LockKeyhole, LoaderCircle } from "lucide-react";
 import { api, explain, post } from "../client/api.js";
 import type { Session } from "../shared/model.js";
 import { Avatar, Mark, Privacy, Sheet, ThemeSwitch, Warning } from "./chrome.js";
@@ -15,11 +15,13 @@ export function Login({
   session,
   done,
   forward,
+  signedOut = false,
   error = "",
 }: {
   session: Session;
   done: (data: Session) => void;
   forward: string;
+  signedOut?: boolean;
   error?: string;
 }) {
   const [identity, pick] = useState("lin");
@@ -27,6 +29,7 @@ export function Login({
   const [message, setMessage] = useState(error);
   const [privacy, setPrivacy] = useState(false);
   const local = session.login === "local";
+  const zako = session.login === "oidc" && location.hostname === "write.zako.tv";
   async function signIn() {
     setBusy(true);
     setMessage("");
@@ -58,7 +61,11 @@ export function Login({
           <p className="od-support">
             {local
               ? "本地预览 · 选择一个独立测试账号"
-              : "使用 Zako 账号登录。首次使用可以在下一步注册。"}
+              : signedOut && zako
+                ? "已退出文档库。在公共设备上，请同时退出 Zako。"
+                : forward
+                  ? "登录后将返回这个分享链接。"
+                  : "首次使用？下一步可免费注册。"}
           </p>
           {local && (
             <fieldset className="od-identities" aria-label="选择测试账号">
@@ -105,23 +112,25 @@ export function Login({
             ) : (
               <>
                 <Cloud size={15} />
-                免费空间为 100 MB，包含正文、素材和版本历史。
+                100 MB 免费空间，含正文、素材和历史版本
               </>
             )}
           </div>
-          {session.login === "oidc" && location.hostname === "write.zako.tv" && (
+        </div>
+        <footer>
+          {zako ? (
             <a
-              className="od-link od-identity-link"
+              className="od-identity-link"
               href="https://login.zako.tv/account"
               target="_blank"
               rel="noopener noreferrer"
             >
-              管理或退出 Zako 账号
+              {signedOut ? "前往退出 Zako" : "Zako 账号管理"}
+              <ArrowUpRight size={14} aria-hidden="true" />
             </a>
+          ) : (
+            <span>ThatsWrite</span>
           )}
-        </div>
-        <footer>
-          <span>ThatsWrite</span>
           <button onClick={() => setPrivacy(true)}>隐私与数据</button>
         </footer>
       </section>

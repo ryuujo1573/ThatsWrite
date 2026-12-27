@@ -57,6 +57,7 @@
   }
   .od-sign .od-support {
     margin-bottom: 16px;
+    text-wrap: pretty;
   }
   .od-identities {
     margin: 0 0 8px;
@@ -123,8 +124,11 @@
     margin-top: 2px;
   }
   .od-identity-link {
-    font-size: 13px;
-    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: var(--od-press);
+    color: inherit;
     text-decoration: none;
   }
   .od-login-art {
@@ -179,7 +183,8 @@
     .od-identities label:hover {
       background: var(--od-bg);
     }
-    .od-login-inner > footer button:hover {
+    .od-login-inner > footer button:hover,
+    .od-identity-link:hover {
       color: var(--od-accent);
     }
   }
