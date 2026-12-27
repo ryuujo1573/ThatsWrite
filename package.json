@@ -9,6 +9,7 @@
   "packageManager": "pnpm@12.23.0",
   "scripts": {
     "dev": "pnpm --filter @thatswrite/playground dev",
+    "online": "pnpm --filter @thatswrite/online dev",
     "editor": "pnpm --filter @thatswrite/playground build && pnpm --filter @thatswrite/playground exec vite preview --host 127.0.0.1 --port 48179 --strictPort",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
@@ -19,10 +20,12 @@
     "format:check": "oxfmt --check packages apps scripts commitlint.config.mjs",
     "cf:dev": "pnpm --filter @thatswrite/playground cf:dev",
     "cf:release": "node scripts/release-playground.mjs",
+    "online:release": "node scripts/release-online.mjs",
+    "online:bundle": "node scripts/bundle-online.mjs && node apps/online/scripts/verify-worker.mjs",
     "cf:deploy": "pnpm --filter @thatswrite/playground cf:deploy",
     "prepare": "husky",
     "lint:commits": "commitlint --strict --to HEAD",
-    "check": "pnpm lint:commits && pnpm typecheck && pnpm lint && pnpm format:check && node --check scripts/release-playground.mjs && pnpm test && pnpm build && node apps/playground/scripts/verify-build.mjs"
+    "check": "pnpm lint:commits && pnpm typecheck && pnpm lint && pnpm format:check && node --check scripts/release-playground.mjs && node --check scripts/release-online.mjs && pnpm test && pnpm build && node apps/playground/scripts/verify-build.mjs && pnpm online:bundle"
   },
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",

@@ -36,6 +36,13 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: printf '%s\n' "$PR_TITLE" | pnpm exec commitlint --strict
       - run: pnpm check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: online-${{ github.sha }}
+          path: apps/online/release
+          if-no-files-found: error
+          retention-days: 14
       - name: Pack libraries
         run: pnpm --filter @thatswrite/core --filter @thatswrite/react pack --pack-destination "$RUNNER_TEMP/packages"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
