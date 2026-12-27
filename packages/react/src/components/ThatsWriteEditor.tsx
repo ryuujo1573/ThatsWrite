@@ -10,7 +10,15 @@ import {
   type ThatsWritePlugin,
 } from "@thatswrite/core";
 import { Info } from "lucide-react";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import {
+  type Ref,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { useLocale } from "../hooks/use-locale.js";
 import { DEFAULT_MODE_STORAGE_KEY, useModeStorage } from "../hooks/use-mode-storage.js";
 import { Toolbar } from "./Toolbar.js";
@@ -38,6 +46,8 @@ function writeHintDismissed(key: string): void {
 }
 
 export interface ThatsWriteEditorProps {
+  /** Active instance for host commands. Cleared when the editor unmounts. */
+  ref?: Ref<ThatsWriteEditorInstance | null>;
   value?: string;
   defaultValue?: string;
   onChange?: (markdown: string) => void;
@@ -60,6 +70,7 @@ export interface ThatsWriteEditorProps {
  * Defaults to strict CommonMark + GFM when `plugins` is omitted or empty.
  */
 export function ThatsWriteEditor({
+  ref,
   value,
   defaultValue = "",
   onChange,
@@ -80,6 +91,11 @@ export function ThatsWriteEditor({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const instanceRef = useRef<ThatsWriteEditorInstance | null>(null);
   const [editorView, setEditorView] = useState<EditorView | null>(null);
+  useImperativeHandle<ThatsWriteEditorInstance | null, ThatsWriteEditorInstance | null>(
+    ref,
+    () => instanceRef.current,
+    [editorView],
+  );
   const [formatState, setFormatState] = useState<FormatState>(EMPTY_FORMAT_STATE);
   const [hasFocused, setHasFocused] = useState(false);
   const [hintDismissed, setHintDismissed] = useState<boolean>(() =>
