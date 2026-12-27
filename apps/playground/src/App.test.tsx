@@ -4,6 +4,7 @@ import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
+import { observeInstallation, type Installation } from "./use-pwa.js";
 import { loadWorkspace } from "./document-session.js";
 import { DUAL_SECONDARY_DOC, SAMPLE_DOCS } from "./sample-docs.js";
 
@@ -11,6 +12,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 let host: HTMLElement;
 let root: Root;
+let installation: Installation;
 const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
 beforeAll(() => {
   // DOM ranges in jsdom have no dimensions. CM measures them after focus.
@@ -51,11 +53,13 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   host = document.body.appendChild(document.createElement("div"));
+  installation = observeInstallation();
   root = createRoot(host);
 });
 
 afterEach(() => {
   act(() => root.unmount());
+  installation.dispose();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
@@ -71,7 +75,7 @@ function load(doc?: string) {
   act(() =>
     root.render(
       <StrictMode>
-        <App />
+        <App installation={installation} />
       </StrictMode>,
     ),
   );
@@ -107,6 +111,156 @@ function chooseDual() {
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
 }
+
+describe("PWA installation", () => {
+  const firefox = "Mozilla/5.0 (Android 15; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0";
+  const chrome =
+    "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36";
+  const banner = () => host.querySelector(".playground > .pg-install-guide");
+  const installButton = () =>
+    [...document.querySelectorAll<HTMLButtonElement>(".pg-file-action")].find(
+      (button) => button.textContent === "安装 ThatsWrite",
+    );
+
+  function visit(agent: string, secure = true) {
+    width = 390;
+    height = 844;
+    vi.stubGlobal("isSecureContext", secure);
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
+    load("blank");
+  }
+
+  function offer() {
+    let settle!: () => void;
+    const userChoice = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+      prompt: vi.fn(async () => {}),
+      userChoice,
+    });
+    const prevent = vi.spyOn(event, "preventDefault");
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    expect(prevent).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+    expect(event.prompt).not.toHaveBeenCalled();
+    return { prompt: event.prompt, settle };
+  }
+
+  it("leaves the browser promotion intact and only prompts on a deliberate File menu click", async () => {
+    visit(chrome);
+    click(".pg-files");
+    expect(installButton()).toBeUndefined();
+    expect(document.querySelector(".pg-file-body")!.textContent).not.toContain("桌面 Chrome");
+    const { prompt } = offer();
+    expect(banner()).toBeNull();
+    await act(async () => installButton()!.click());
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(installButton()).toBeUndefined();
+  });
+
+  it("retains offers made before the workspace mounts and consumes each at most once", async () => {
+    const { prompt } = offer();
+    visit(chrome);
+    click(".pg-files");
+    expect(installButton()).toBeTruthy();
+    const event = installation.getSnapshot();
+    if (!event || event === "installed") throw new Error("Missing installation event");
+    await act(async () => {
+      installButton()!.click();
+      await installation.prompt(event);
+    });
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(installButton()).toBeUndefined();
+  });
+
+  it("retires completed native offers without clearing a newer offer", async () => {
+    visit(chrome);
+    const older = offer();
+    const newer = offer();
+    click(".pg-files");
+    await act(async () => older.settle());
+    expect(installButton()).toBeTruthy();
+    await act(async () => newer.settle());
+    expect(installButton()).toBeUndefined();
+    offer();
+    act(() => {
+      window.dispatchEvent(new Event("appinstalled"));
+    });
+    expect(installButton()).toBeUndefined();
+    expect(document.querySelector(".pg-file-body")!.textContent).not.toContain("安装应用");
+  });
+
+  it("remembers dismissal in Android Firefox and keeps instructions in the File menu", () => {
+    visit(firefox);
+    const original = content();
+    expect(banner()?.textContent).toContain("Firefox 的 ⋮ 菜单");
+    click('[aria-label="关闭安装提示"]');
+    expect(banner()).toBeNull();
+    expect(content()).toBe(original);
+    act(() => root.render(null));
+    load("blank");
+    expect(banner()).toBeNull();
+    click(".pg-files");
+    expect(document.querySelector(".pg-file-body .pg-install-guide")?.textContent).toContain(
+      "主屏幕",
+    );
+    expect(document.querySelector(".pg-file-body")!.textContent).not.toContain("桌面 Chrome");
+    expect(installButton()).toBeUndefined();
+  });
+
+  it("allows dismissing the guide with storage disabled", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    visit(firefox);
+    click('[aria-label="关闭安装提示"]');
+    expect(banner()).toBeNull();
+  });
+
+  it("hides both Firefox hints once the app is installed", () => {
+    visit(firefox);
+    expect(banner()).toBeTruthy();
+    act(() => {
+      window.dispatchEvent(new Event("appinstalled"));
+    });
+    click(".pg-files");
+    expect(document.querySelector(".pg-install-guide")).toBeNull();
+  });
+
+  it.each([
+    [
+      "desktop Firefox",
+      "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
+      true,
+    ],
+    ["iOS Firefox", "Mozilla/5.0 (iPhone) FxiOS/140.0 Mobile/15E148", true],
+    ["Chrome without an offer", chrome, true],
+    ["insecure context", firefox, false],
+  ] as const)("avoids Firefox guidance in %s", (_, agent, secure) => {
+    visit(agent, secure);
+    click(".pg-files");
+    expect(document.querySelector(".pg-install-guide")).toBeNull();
+  });
+
+  it("hides the guide in standalone mode even before an appinstalled event", () => {
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => {
+      const media = nativeMatchMedia(query);
+      if (query.includes("display-mode: standalone"))
+        Object.defineProperty(media, "matches", { value: true });
+      return media;
+    });
+    visit(firefox);
+    click(".pg-files");
+    expect(document.querySelector(".pg-install-guide")).toBeNull();
+    expect(document.querySelector(".pg-file-body")!.textContent).not.toContain("安装应用");
+  });
+});
 
 describe("Plugin workbench", () => {
   it.each([
@@ -531,7 +685,7 @@ describe("Local file workbench", () => {
       act(() =>
         root.render(
           <StrictMode>
-            <App startup={startup} />
+            <App installation={installation} startup={startup} />
           </StrictMode>,
         ),
       );

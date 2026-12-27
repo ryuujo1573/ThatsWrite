@@ -30,7 +30,8 @@ import { Dialog, Modal, ModalOverlay, I18nProvider } from "react-aria-components
 import { LanguagePicker, useLanguage } from "./language.js";
 import { revealTheme, useNativeFrame } from "./native-frame.js";
 import { useMedia, useWritingViewport } from "./viewport.js";
-import { FileControls, FileNotice } from "./FileControls.js";
+import { FileControls, FileNotice, FirefoxInstallGuide } from "./FileControls.js";
+import { usePwa, type Installation } from "./use-pwa.js";
 import { useDocuments } from "./use-documents.js";
 import { freshWorkspace, type Startup } from "./document-session.js";
 import { useWorkbenchPlugins, PluginLibrary } from "./plugin-library.js";
@@ -73,11 +74,17 @@ function readInitialTheme(): ThemeMode {
 }
 
 export function App({
+  installation,
   startup,
   pluginStorage,
-}: { startup?: Startup; pluginStorage?: PluginStorage } = {}) {
+}: {
+  installation: Installation;
+  startup?: Startup;
+  pluginStorage?: PluginStorage;
+}) {
   const [initial] = useState(() => startup ?? freshWorkspace());
   const locale = useLanguage();
+  const pwa = usePwa(installation);
   const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
   useNativeFrame(theme);
   const [layout, setLayout] = useState<ViewLayout>(initial.panes.layout);
@@ -353,7 +360,11 @@ export function App({
           </span>
           <span>ThatsWrite</span>
         </a>
-        <FileControls files={files} onPrint={canPrint ? () => setPrinting(true) : undefined} />
+        <FileControls
+          files={files}
+          pwa={pwa}
+          onPrint={canPrint ? () => setPrinting(true) : undefined}
+        />
 
         {compact ? (
           <label className="pg-layout-picker">
@@ -441,6 +452,7 @@ export function App({
           )}
         </div>
       </header>
+      {pwa.firefoxGuide && <FirefoxInstallGuide dismissible />}
       {!files.dialog && <FileNotice files={files} />}
       <main className="pg-main" data-layout={layout} data-library={panelOpen}>
         {!sheets && panelOpen && library}

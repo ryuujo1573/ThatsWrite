@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.js";
 import { loadWorkspace } from "./document-session.js";
 import { loadPluginStorage } from "./plugin-storage.js";
+import { observeInstallation } from "./use-pwa.js";
 import { preferredLocale, setLanguage } from "./language.js";
 import { t } from "@thatswrite/core";
 import "./app.css";
@@ -13,6 +14,8 @@ if (!rootEl) {
   throw new Error("Root element #root not found");
 }
 
+const installation = observeInstallation();
+if (import.meta.hot) import.meta.hot.dispose(installation.dispose);
 const root = createRoot(rootEl);
 async function bootstrap() {
   await setLanguage(preferredLocale(), false).catch(() => setLanguage("zh-CN", false));
@@ -24,7 +27,7 @@ async function bootstrap() {
   const [startup, storage] = await Promise.all([loadWorkspace(), loadPluginStorage()]);
   root.render(
     <StrictMode>
-      <App startup={startup} pluginStorage={storage} />
+      <App installation={installation} startup={startup} pluginStorage={storage} />
     </StrictMode>,
   );
 }

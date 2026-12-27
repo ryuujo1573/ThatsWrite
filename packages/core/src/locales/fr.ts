@@ -145,6 +145,9 @@ export default {
   "请在浏览器菜单中选择「安装应用」或「添加到主屏幕」。":
     "Dans le menu du navigateur, choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil ».",
   "安装 ThatsWrite": "Installer ThatsWrite",
+  "在 Firefox 的 ⋮ 菜单中选择「安装」，再确认添加到主屏幕。":
+    "Dans le menu ⋮ de Firefox, appuyez sur « Installer », puis ajoutez l’application à l’écran d’accueil.",
+  关闭安装提示: "Fermer le conseil d’installation",
   "暂时无法安装，请使用浏览器菜单重试。":
     "Installation indisponible pour le moment. Réessayez depuis le menu du navigateur.",
   "已恢复草稿，原文件需重新授权。":

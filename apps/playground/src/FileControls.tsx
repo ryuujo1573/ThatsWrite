@@ -14,16 +14,57 @@ import {
   Printer,
   Save,
   SaveAll,
+  Smartphone,
   Trash2,
   Unlink,
   X,
   type LucideIcon,
 } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Dialog, Modal, ModalOverlay } from "react-aria-components";
 import { extensions, fileAccess } from "./local-files.js";
-import { usePwa } from "./use-pwa.js";
+import type { Pwa } from "./use-pwa.js";
 import type { Documents } from "./use-documents.js";
+
+const firefoxTipKey = "thatswrite:playground:firefox-install-dismissed";
+
+export function FirefoxInstallGuide({ dismissible = false }: { dismissible?: boolean }) {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return dismissible && localStorage.getItem(firefoxTipKey) === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  if (hidden) return null;
+  return (
+    <aside className="pg-install-guide" aria-label={t("安装 ThatsWrite")}>
+      <Smartphone size={20} aria-hidden="true" />
+      <div>
+        <strong>{t("安装 ThatsWrite")}</strong>
+        {t("在 Firefox 的 ⋮ 菜单中选择「安装」，再确认添加到主屏幕。")}
+      </div>
+      {dismissible && (
+        <button
+          type="button"
+          className="pg-button icon-only"
+          aria-label={t("关闭安装提示")}
+          onClick={() => {
+            setHidden(true);
+            try {
+              localStorage.setItem(firefoxTipKey, "1");
+            } catch {
+              // Dismiss for this page even when storage is unavailable.
+            }
+          }}
+        >
+          <X size={18} aria-hidden="true" />
+        </button>
+      )}
+    </aside>
+  );
+}
 
 export function FileNotice({ files }: { files: Documents }) {
   if (!files.notice) return null;
@@ -159,9 +200,16 @@ function Action({
   );
 }
 
-export function FileControls({ files, onPrint }: { files: Documents; onPrint?: () => void }) {
+export function FileControls({
+  files,
+  pwa,
+  onPrint,
+}: {
+  files: Documents;
+  pwa: Pwa;
+  onPrint?: () => void;
+}) {
   const trigger = useRef<HTMLButtonElement>(null);
-  const pwa = usePwa();
   const { dialog, current, busy, readOnly, primary, dirty } = files;
   const local = files.documents.filter((doc) => !doc.sample);
   const samples = files.documents.filter((doc) => doc.sample);
@@ -365,6 +413,21 @@ export function FileControls({ files, onPrint }: { files: Documents; onPrint?: (
                       run={files.create}
                       disabled={busy}
                     />
+                    {pwa.firefoxGuide && <FirefoxInstallGuide />}
+                    {!pwa.installed && pwa.install && (
+                      <Action
+                        icon={MonitorDown}
+                        label={t("安装 ThatsWrite")}
+                        run={() => {
+                          void pwa.install!().catch(() =>
+                            files.setNotice({
+                              text: t("暂时无法安装，请使用浏览器菜单重试。"),
+                              error: true,
+                            }),
+                          );
+                        }}
+                      />
+                    )}
                     <div className="pg-file-section">
                       <strong>
                         <bdi>{current.title}</bdi>
@@ -484,31 +547,17 @@ export function FileControls({ files, onPrint }: { files: Documents; onPrint?: (
                           {t("已可离线使用")}
                         </strong>
                       )}
-                      {!pwa.installed && (
+                      {!pwa.installed && !pwa.android && (
                         <p>
                           {t(
                             "用桌面 Chrome 或 Edge 安装 ThatsWrite 后，可从系统的「打开方式」打开 .md 文件，也可使用 web+thatswrite 链接。",
                           )}
                         </p>
                       )}
-                      {!pwa.installed && !pwa.install && (
+                      {!pwa.installed && !pwa.install && !pwa.firefoxGuide && (
                         <p>{t("请在浏览器菜单中选择「安装应用」或「添加到主屏幕」。")}</p>
                       )}
                     </div>
-                    {!pwa.installed && pwa.install && (
-                      <Action
-                        icon={MonitorDown}
-                        label={t("安装 ThatsWrite")}
-                        run={() => {
-                          void pwa.install!().catch(() =>
-                            files.setNotice({
-                              text: t("暂时无法安装，请使用浏览器菜单重试。"),
-                              error: true,
-                            }),
-                          );
-                        }}
-                      />
-                    )}
                   </>
                 )}
               </div>

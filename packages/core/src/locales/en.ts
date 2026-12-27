@@ -138,6 +138,9 @@ export default {
   "请在浏览器菜单中选择「安装应用」或「添加到主屏幕」。":
     "Choose Install app or Add to Home Screen in your browser’s menu.",
   "安装 ThatsWrite": "Install ThatsWrite",
+  "在 Firefox 的 ⋮ 菜单中选择「安装」，再确认添加到主屏幕。":
+    "In Firefox, open the ⋮ menu, tap Install, then add the app to your home screen.",
+  关闭安装提示: "Dismiss installation tip",
   "暂时无法安装，请使用浏览器菜单重试。":
     "Installation is unavailable right now. Try again from your browser’s menu.",
   "已恢复草稿，原文件需重新授权。":

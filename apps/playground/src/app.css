@@ -216,6 +216,43 @@
     background: var(--tw-danger-soft);
   }
 
+  .pg-install-guide {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--tw-space-3);
+    padding: var(--tw-space-2) var(--tw-space-3);
+    background: var(--tw-accent-soft);
+    color: var(--tw-text-primary);
+    overflow-wrap: anywhere;
+  }
+
+  .pg-install-guide > svg {
+    flex: none;
+    color: var(--tw-accent-text);
+  }
+
+  .pg-install-guide > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .pg-install-guide > div > strong {
+    display: block;
+    padding: 0;
+    color: var(--tw-accent-text);
+  }
+
+  .pg-install-guide .pg-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .pg-file-body .pg-install-guide {
+    margin-block: var(--tw-space-2);
+    border-radius: var(--tw-radius-md);
+  }
+
   .playground > .pg-file-notice {
     position: absolute;
     z-index: 40;
@@ -948,6 +985,7 @@
   }
 
   @container pg-window (max-height: 500px) {
+    .playground > .pg-install-guide,
     .pg-caption,
     .pg-status,
     .pg-main .tw-writing-stats,
