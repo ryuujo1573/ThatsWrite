@@ -1,7 +1,16 @@
 import { defaultKeymap, history, historyKeymap, redo, undo } from "@codemirror/commands";
 import { syntaxHighlighting, syntaxTree } from "@codemirror/language";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import {
+  Compartment,
+  EditorState,
+  type StateEffect,
+  StateField,
+  Transaction,
+  type Extension,
+} from "@codemirror/state";
 import { EditorView, keymap, placeholder as cmPlaceholder, ViewPlugin } from "@codemirror/view";
+import { refreshLocale } from "./editor-locale.js";
+import { subscribeLocale, t } from "./i18n.js";
 import { createMarkdownLanguage } from "./markdown/markdown-language.js";
 import { createThreeModeDecorationPlugin } from "./plugins/decoration-engine.js";
 import { thatsWriteKeymap } from "./plugins/keymap-and-commands.js";
@@ -105,13 +114,32 @@ const widgetHistory = ViewPlugin.define((view) => {
  * Markdown text is the single source of truth across Pure Edit, Live Preview, and Source modes.
  */
 export function createThatsWriteEditor(options: ThatsWriteEditorOptions): ThatsWriteEditorInstance {
+  let { ariaLabel, placeholder } = options;
+  const contentLabel = () => ariaLabel ?? t("Markdown 富文本编辑器");
+  const labelField = StateField.define<string>({
+    create: contentLabel,
+    update(value, tr) {
+      return tr.effects.find((effect) => effect.is(refreshLocale))?.value ?? value;
+    },
+  });
+  const placeholderExtension = () => (placeholder ? cmPlaceholder(placeholder) : []);
+  const localeUpdates = ViewPlugin.define((view) => ({
+    destroy: subscribeLocale(() => {
+      view.dispatch({
+        effects: refreshLocale.of(contentLabel()),
+        annotations: Transaction.addToHistory.of(false),
+      });
+    }),
+  }));
+
   const initialMode: EditorMode = options.initialMode ?? "pure";
   const initialDoc = normalizeMarkdown(options.initialValue ?? "");
   const pluginSlot = new Compartment();
   let plugins: readonly ThatsWritePlugin[] = [...(options.plugins ?? [])];
   let grammar = getPluginMarkdownExtensions(plugins);
   let resolvers = getLanguageResolvers(plugins);
-  let language = createMarkdownLanguage(grammar, resolvers);
+  let allowCode = !plugins.some((plugin) => plugin.allowCodeHighlight === false);
+  let language = createMarkdownLanguage(grammar, resolvers, allowCode);
 
   function pluginExtensions(): Extension {
     return [
@@ -171,15 +199,18 @@ export function createThatsWriteEditor(options: ThatsWriteEditorOptions): ThatsW
       widgetHistory,
       keymap.of([...thatsWriteKeymap, ...defaultKeymap, ...historyKeymap]),
       EditorView.lineWrapping,
+      EditorView.perLineTextDirection.of(true),
       EditorView.editorAttributes.compute([editorModeField], (state) => ({
         "data-tw-mode": state.field(editorModeField),
       })),
-      EditorView.contentAttributes.of({
-        "aria-label": options.ariaLabel ?? "Markdown 富文本编辑器",
+      labelField,
+      localeUpdates,
+      EditorView.contentAttributes.compute([labelField], (state) => ({
+        "aria-label": state.field(labelField),
         spellcheck: "false",
-      }),
+      })),
       readOnlyCompartment.of(accessMode(readOnly)),
-      placeholderCompartment.of(options.placeholder ? cmPlaceholder(options.placeholder) : []),
+      placeholderCompartment.of(placeholderExtension()),
       editorModeField.init(() => mode),
       pointerSelectingField,
       pluginSlot.of(pluginExtensions()),
@@ -251,12 +282,27 @@ export function createThatsWriteEditor(options: ThatsWriteEditorOptions): ThatsW
       // A visual-only toggle should not invalidate the incremental Markdown parse.
       const nextGrammar = getPluginMarkdownExtensions(plugins);
       const nextResolvers = getLanguageResolvers(plugins);
-      if (!sameItems(grammar, nextGrammar) || !sameItems(resolvers, nextResolvers)) {
+      const nextAllowCode = !plugins.some((plugin) => plugin.allowCodeHighlight === false);
+      if (
+        allowCode !== nextAllowCode ||
+        !sameItems(grammar, nextGrammar) ||
+        !sameItems(resolvers, nextResolvers)
+      ) {
         grammar = nextGrammar;
         resolvers = nextResolvers;
-        language = createMarkdownLanguage(grammar, resolvers);
+        allowCode = nextAllowCode;
+        language = createMarkdownLanguage(grammar, resolvers, allowCode);
       }
       view.dispatch({ effects: pluginSlot.reconfigure(pluginExtensions()) });
+    },
+    setLabels(labels) {
+      if (ariaLabel === labels.ariaLabel && placeholder === labels.placeholder) return;
+      const placeholderChanged = placeholder !== labels.placeholder;
+      ({ ariaLabel, placeholder } = labels);
+      const effects: StateEffect<unknown>[] = [refreshLocale.of(contentLabel())];
+      if (placeholderChanged)
+        effects.push(placeholderCompartment.reconfigure(placeholderExtension()));
+      view.dispatch({ effects, annotations: Transaction.addToHistory.of(false) });
     },
     setReadOnly(nextReadOnly: boolean) {
       if (view.state.readOnly === nextReadOnly) return;

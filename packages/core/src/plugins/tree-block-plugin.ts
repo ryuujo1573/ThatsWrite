@@ -1,4 +1,6 @@
 import { type EditorView, WidgetType } from "@codemirror/view";
+import { bindWidgetLocale, unbindWidgetLocale } from "../editor-locale.js";
+import { t } from "../i18n.js";
 import { createFencePreviewField } from "./block-preview.js";
 import {
   flattenTreeNodes,
@@ -22,7 +24,7 @@ function observeTreeOverflow(block: HTMLElement, scroll: HTMLElement, table: HTM
     if (overflow) {
       scroll.tabIndex = 0;
       scroll.setAttribute("role", "region");
-      scroll.setAttribute("aria-label", "目录树，横向滚动");
+      scroll.setAttribute("aria-label", t("目录树，横向滚动"));
     } else {
       scroll.removeAttribute("tabindex");
       scroll.removeAttribute("role");
@@ -78,7 +80,7 @@ class TreeBlockWidget extends WidgetType {
 
     const badge = document.createElement("span");
     badge.className = "tw-tree-badge";
-    badge.textContent = this.isPreview ? "tree 预览" : "tree";
+    let editBtn: HTMLButtonElement | undefined;
     header.appendChild(badge);
 
     const enterEdit = (event: Event) => {
@@ -91,11 +93,9 @@ class TreeBlockWidget extends WidgetType {
     };
 
     if (!this.readOnly && !this.isPreview) {
-      const editBtn = document.createElement("button");
+      editBtn = document.createElement("button");
       editBtn.type = "button";
       editBtn.className = "tw-tree-edit-btn";
-      editBtn.textContent = "编辑";
-      editBtn.setAttribute("aria-label", "编辑 tree 代码块源码");
       editBtn.addEventListener("mousedown", enterEdit);
       editBtn.addEventListener("click", enterEdit);
       header.appendChild(editBtn);
@@ -188,11 +188,20 @@ class TreeBlockWidget extends WidgetType {
     }
 
     table.appendChild(tbody);
+    bindWidgetLocale(container, () => {
+      badge.textContent = this.isPreview ? t("tree 预览") : "tree";
+      if (editBtn) {
+        editBtn.textContent = t("编辑");
+        editBtn.setAttribute("aria-label", t("编辑 tree 代码块源码"));
+      }
+      if (scroll.hasAttribute("tabindex")) scroll.setAttribute("aria-label", t("目录树，横向滚动"));
+    });
     observeTreeOverflow(container, scroll, table);
     return container;
   }
 
   override destroy(dom: HTMLElement): void {
+    unbindWidgetLocale(dom);
     observers.get(dom)?.disconnect();
     observers.delete(dom);
   }

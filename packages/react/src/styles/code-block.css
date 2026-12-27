@@ -1,5 +1,13 @@
 @layer thatswrite.editor {
+  .tw-view pre,
+  .tw-view code,
+  .tw-tree-table {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+
   .tw-code-block {
+    min-inline-size: 0;
     margin-block-end: var(--tw-space-3);
     background: var(--tw-codeblock-bg);
     border-radius: var(--tw-radius-md);
@@ -22,6 +30,10 @@
   }
 
   .tw-view .tw-code-block > pre {
+    contain: inline-size;
+    max-inline-size: 100%;
+    overflow-x: auto;
+    white-space: pre;
     margin: 0;
     border-start-start-radius: 0;
     border-start-end-radius: 0;
@@ -38,8 +50,8 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    min-block-size: var(--tw-space-6);
-    min-inline-size: calc(4em + var(--tw-space-6));
+    min-block-size: var(--tw-space-8);
+    max-inline-size: 48%;
     padding-inline: var(--tw-space-2);
     border: 1px solid var(--tw-border-default);
     border-radius: var(--tw-radius-sm);
@@ -48,14 +60,40 @@
     font-family: var(--tw-font-sans);
     font-size: var(--tw-font-size-xs);
     line-height: 1.5;
-    white-space: nowrap;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: anywhere;
     user-select: none;
     cursor: pointer;
   }
 
+  /* The widget precedes the opening marker. Reserve its actual width (including
+     translated labels), and contain the float even when the fence is one line.
+     No overlay, fixed padding estimate or interception of touch scrolling. */
+  .cm-line.tw-codeblock-first:has(.tw-code-copy) {
+    contain: layout;
+  }
+
   .cm-line .tw-code-copy {
+    float: inline-end;
     margin-inline-start: var(--tw-space-3);
-    vertical-align: middle;
+    margin-block-end: var(--tw-space-1);
+  }
+
+  /* In a narrow split pane give the info string the entire next row. */
+  @container tw-body (max-width: 280px) {
+    .cm-line .tw-code-copy {
+      display: flex;
+      float: none;
+      inline-size: fit-content;
+      max-inline-size: 100%;
+      margin-inline-start: auto;
+    }
+  }
+
+  .tw-code-block > pre:focus-visible {
+    outline: 2px solid var(--tw-accent);
+    outline-offset: -2px;
   }
 
   .tw-code-copy:hover {
@@ -66,6 +104,30 @@
   .tw-code-copy:focus-visible {
     outline: 2px solid var(--tw-accent);
     outline-offset: var(--tw-space-1);
+  }
+
+  :is(.tw-code-block code, .tw-codeblock-line) .tw-code-keyword {
+    color: var(--tw-code-keyword);
+  }
+
+  :is(.tw-code-block code, .tw-codeblock-line) .tw-code-string {
+    color: var(--tw-code-string);
+  }
+
+  :is(.tw-code-block code, .tw-codeblock-line) .tw-code-literal {
+    color: var(--tw-code-text);
+  }
+
+  :is(.tw-code-block code, .tw-codeblock-line) .tw-code-name {
+    color: var(--tw-link-color);
+  }
+
+  :is(.tw-code-block code, .tw-codeblock-line) :is(.tw-code-comment, .tw-code-meta) {
+    color: var(--tw-text-secondary);
+  }
+
+  :is(.tw-code-block code, .tw-codeblock-line) .tw-code-invalid {
+    color: var(--tw-danger);
   }
 
   /* Keep CM's line background rule and syntax token colors intact. */

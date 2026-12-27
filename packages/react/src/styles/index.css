@@ -2,8 +2,12 @@
 @import "./tokens.css";
 @import "./callout.css";
 @import "./code-block.css";
+@import "./context-menu.css";
+@import "./print.css";
 @import "./focus.css";
 @import "./math-block.css";
+@import "./markdown-lint.css";
+@import "./mermaid-block.css";
 @import "./plugin-tools.css";
 @import "./table-editing.css";
 @import "./writing-stats.css";
@@ -155,7 +159,7 @@
 
   .tw-toolbar-btn-hl {
     position: relative;
-    padding-right: var(--tw-space-1);
+    padding-inline-end: var(--tw-space-1);
   }
 
   .tw-hl-indicator {
@@ -660,16 +664,17 @@
   .tw-view blockquote {
     margin: 0 0 var(--tw-space-3);
     padding: var(--tw-space-2) var(--tw-space-4);
-    border-left: 3px solid var(--tw-quote-border);
+    border-inline-start: 3px solid var(--tw-quote-border);
     background-color: var(--tw-quote-bg);
     color: var(--tw-text-secondary);
-    border-radius: 0 var(--tw-radius-sm) var(--tw-radius-sm) 0;
+    border-start-end-radius: var(--tw-radius-sm);
+    border-end-end-radius: var(--tw-radius-sm);
   }
 
   .tw-view ul,
   .tw-view ol {
     margin: 0 0 var(--tw-space-3);
-    padding-left: var(--tw-space-6);
+    padding-inline-start: var(--tw-space-6);
   }
 
   .tw-view li {
@@ -685,7 +690,7 @@
 
   .tw-view .tw-view-task-item {
     list-style: none;
-    margin-left: calc(-1 * var(--tw-space-5));
+    margin-inline-start: calc(-1 * var(--tw-space-5));
     display: flex;
     align-items: baseline;
     gap: var(--tw-space-2);
@@ -775,7 +780,19 @@
   .tw-view table:not(.tw-tree-table) td {
     padding: var(--tw-space-2) var(--tw-space-3);
     border: 1px solid var(--tw-border-subtle);
+    text-align: start;
+  }
+
+  .tw-view table:not(.tw-tree-table) [data-align="left"] {
     text-align: left;
+  }
+
+  .tw-view table:not(.tw-tree-table) [data-align="right"] {
+    text-align: right;
+  }
+
+  .tw-view table:not(.tw-tree-table) [data-align="center"] {
+    text-align: center;
   }
 
   .tw-view table:not(.tw-tree-table) th {

@@ -3,6 +3,8 @@ import { forceParsing, LanguageDescription, syntaxTree } from "@codemirror/langu
 import { languages } from "@codemirror/language-data";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createThatsWriteEditor } from "../create-editor.js";
+import { setLocale } from "../i18n.js";
+import { highlightCodeBlock } from "../plugins/code-block-highlight.js";
 import {
   CODE_BLOCK_PLUGIN_NAME,
   codeBlockPlugin,
@@ -106,6 +108,16 @@ describe("code info", () => {
       "",
       "js",
       "js{}",
+      "js {1, 2}",
+      "js {1,0}",
+      "js {2-1}",
+      "js {1,9007199254740992}",
+      "js {1} {2}",
+      "js\n{1}",
+      "js" + " ".repeat(4096) + "{1}",
+      "tree {1}",
+      "mermaid{1}",
+      "Math {1}",
       "js{0}",
       "js{01}",
       "js{1,}",
@@ -126,6 +138,7 @@ describe("code info", () => {
     for (const count of [0, -1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
       expect(parseCodeInfo("js{1}", count)).toEqual({ language: "js{1}", highlighted: new Set() });
     }
+    expect(parseCodeInfo("ts {1-60000,1-60000}", 60000).highlighted.size).toBe(0);
     const huge = "js{1-9007199254740991}";
     expect(parseCodeInfo(huge, Number.MAX_SAFE_INTEGER)).toEqual({
       language: huge,
@@ -270,7 +283,8 @@ describe("fence language commands", () => {
     "~~~{1}\ntext\n~~~",
     "~~~ts{2}\ntext\n~~~",
     "~~~ts{0,1}\ntext\n~~~",
-    "~~~ts {1}\ntext\n~~~",
+    "~~~ts {1} extra\ntext\n~~~",
+    "~~~ts {1,2}\ntext\n~~~",
   ])("leaves unsupported source alone in %j", (source) => {
     const editor = mount(source);
     const { view } = editor;
@@ -360,6 +374,10 @@ describe("code block decorations", () => {
         expect(button.tabIndex).toBe(0);
         expect(button.closest(".tw-codeblock-first")).not.toBeNull();
         expect(view.dom.querySelectorAll(".tw-codeblock-line")).toHaveLength(6);
+        // A bare, short ASCII line would become CM's body line-height sample.
+        expect(
+          Array.from(view.dom.querySelectorAll(".tw-codeblock-text"), (span) => span.textContent),
+        ).toEqual(["one", "two", "four"]);
         const lines = view.dom.querySelectorAll(".cm-line.tw-codeblock-line.tw-code-emphasis");
         expect(Array.from(lines, (line) => line.textContent)).toEqual(["one", "", "four"]);
       }
@@ -557,5 +575,145 @@ describe("code block decorations", () => {
       },
     });
     await expect(copyCodeText("test")).resolves.toBe(false);
+  });
+});
+
+describe("annotated fence interactions", () => {
+  it.each(["", " ", " \t "])(
+    "keeps the exact separator %j across language changes, modes and history",
+    async (gap) => {
+      const info = "ts" + gap + "{1,3-5}";
+      const body =
+        'const message: string = "hi"\n// second\n\n  return message\n' + "x".repeat(6000);
+      const source = "  ~~~~  " + info + "  \n" + body + "\n~~~~";
+      await LanguageDescription.matchLanguageName(languages, "ts")!.load();
+      const editor = mount(source);
+      const { view } = editor;
+      expect(forceParsing(view, source.length)).toBe(true);
+      const anchor = source.indexOf("return") + 5;
+      const head = source.indexOf("message");
+      view.dispatch({ selection: { anchor, head } });
+      const before = view.state.selection;
+      expect(view.dom.querySelector(".tw-code-emphasis .tw-code-keyword")?.textContent).toBe(
+        "const",
+      );
+      expect(view.dom.querySelector(".tw-code-emphasis .tw-code-string")?.textContent).toBe('"hi"');
+      expect(view.dom.querySelector(".tw-code-comment")?.textContent).toBe("// second");
+      const lines = view.dom.querySelectorAll(".tw-code-emphasis");
+      expect(Array.from(lines, (line) => line.textContent)).toEqual([
+        body.split("\n")[0],
+        "",
+        "  return message",
+        "x".repeat(6000),
+      ]);
+      expect(getCodeBlockLanguage(view)).toBe("ts");
+      expect(setCodeBlockLanguage(view, "")).toBe(false);
+      expect(setCodeBlockLanguage(view, "typescript")).toBe(true);
+      const after = view.state.selection;
+      expect(after.main).toMatchObject({ anchor: anchor + 8, head: head + 8 });
+      for (const mode of ["source", "live", "pure"] as const) {
+        editor.setMode(mode);
+        expect(undo(view)).toBe(true);
+        expect(editor.getValue()).toBe(source);
+        expect(view.state.selection.eq(before)).toBe(true);
+        expect(redo(view)).toBe(true);
+        expect(editor.getValue()).toBe(source.replace("ts", "typescript"));
+        expect(view.state.selection.eq(after)).toBe(true);
+      }
+    },
+  );
+
+  it("anchors copy before the opening marker, leaves the typing end free, and respects composition and native touch", () => {
+    const write = clipboard();
+    const source = "~~~ts {1}\n  abc\n~~~";
+    const editor = mount(source, { initialMode: "live" });
+    const { view } = editor;
+    const anchor = source.indexOf("\n");
+    view.dispatch({ selection: { anchor } });
+    const button = copyButton(editor);
+    expect(view.posAtDOM(button)).toBe(0);
+    expect(button.closest(".cm-line")?.textContent?.endsWith("ts {1}")).toBe(true);
+    for (const type of ["pointerdown", "pointermove", "pointercancel"]) {
+      const event = new PointerEvent(type, {
+        pointerType: "touch",
+        bubbles: true,
+        cancelable: true,
+      });
+      button.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(write).not.toHaveBeenCalled();
+    view.contentDOM.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
+    expect(view.compositionStarted).toBe(true);
+    expect(setCodeBlockLanguage(view, "js")).toBe(false);
+    button.click();
+    expect(write).not.toHaveBeenCalled();
+    view.contentDOM.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+    button.click();
+    expect(write).toHaveBeenCalledExactlyOnceWith("  abc");
+    expect(view.state.selection.main.head).toBe(anchor);
+    expect(undoDepth(view.state)).toBe(0);
+    view.dispatch({ ...view.state.replaceSelection(" "), userEvent: "input.type" });
+    expect(editor.getValue()).toBe(source.replace("{1}", "{1} "));
+    expect(view.state.selection.main.head).toBe(anchor + 1);
+    expect(undo(view)).toBe(true);
+    expect(editor.getValue()).toBe(source);
+  });
+
+  it("updates copy feedback in place on locale changes without editing Markdown", async () => {
+    vi.useFakeTimers();
+    clipboard();
+    const source = "~~~ts\nx\n~~~";
+    const editor = mount(source);
+    const button = copyButton(editor);
+    try {
+      setLocale("en", { 复制代码: "Copy", 已复制: "Copied" });
+      expect(button.textContent).toBe("Copy");
+      button.click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(button.textContent).toBe("Copied");
+      setLocale("zh-CN");
+      expect(button.textContent).toBe("已复制");
+      expect(editor.getValue()).toBe(source);
+      expect(undoDepth(editor.view.state)).toBe(0);
+    } finally {
+      setLocale("zh-CN");
+    }
+  });
+
+  it("suppresses language loading when vetoed without removing copy or line emphasis", () => {
+    const desc = LanguageDescription.matchLanguageName(languages, "python")!;
+    const load = vi.spyOn(desc, "load");
+    const source = "~~~python {1}\nprint(123)\n~~~";
+    const editor = mount(source, {
+      plugins: [codeBlockPlugin(), { name: "offline", allowCodeHighlight: false }],
+    });
+    expect(forceParsing(editor.view, source.length)).toBe(true);
+    expect(load).not.toHaveBeenCalled();
+    expect(editor.view.dom.querySelector(".tw-code-keyword")).toBeNull();
+    expect(editor.view.dom.querySelector(".tw-code-emphasis")?.textContent).toBe("print(123)");
+    expect(copyButton(editor).tabIndex).toBe(0);
+  });
+
+  it("bounds read-only work and falls back on aborted, failed and unsupported loads", async () => {
+    const desc = LanguageDescription.matchLanguageName(languages, "python")!;
+    const load = vi.spyOn(desc, "load");
+    for (const info of [
+      "",
+      "math {1}",
+      "mermaid{1}",
+      "tree",
+      "python{0}",
+      "python" + " ".repeat(4096) + "{1}",
+    ]) {
+      expect(await highlightCodeBlock("foo", info)).toBeNull();
+    }
+    expect(await highlightCodeBlock("a".repeat(100001), "python")).toBeNull();
+    expect(await highlightCodeBlock("print(1)", "python", AbortSignal.abort())).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+    load.mockRejectedValueOnce(new Error("offline"));
+    expect(await highlightCodeBlock("print(1)", "python")).toBeNull();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(await highlightCodeBlock("let x = 1;\n".repeat(6000), "ts")).toBeNull();
   });
 });

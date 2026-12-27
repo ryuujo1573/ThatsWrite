@@ -1,6 +1,7 @@
 import { syntaxTree } from "@codemirror/language";
 import { type EditorState, StateField } from "@codemirror/state";
 import { type EditorView, type Panel, showPanel } from "@codemirror/view";
+import { t, subscribeLocale } from "../i18n.js";
 import { editorModeField, pointerSelectingField } from "../state/mode-compartment.js";
 
 interface Controls {
@@ -53,7 +54,7 @@ export function createTableControls(
     const dom = doc.createElement("div");
     dom.className = "tw-table-controls";
     dom.setAttribute("role", "group");
-    dom.setAttribute("aria-label", "表格操作");
+
     function button(name: string) {
       const element = dom.appendChild(doc.createElement("button"));
       element.type = "button";
@@ -63,24 +64,29 @@ export function createTableControls(
     const previous = button("previous");
     const next = button("next");
     const exit = button("exit");
-    previous.textContent = "上格";
+
     function actionFor(target: HTMLButtonElement): Action | null {
       const controls = view.state.field(field, false);
-      if (!controls) return null;
+      if (!controls || view.contentDOM.querySelector(".tw-table-input[data-composing]"))
+        return null;
       if (target === previous) return "previous";
       if (target === next) return controls.last ? "append" : "next";
       if (target === exit) return controls.needsParagraph ? "paragraph" : "exit";
       return null;
     }
     function refresh() {
+      dom.setAttribute("aria-label", t("表格操作"));
+      const back = t("上格");
+      if (previous.textContent !== back) previous.textContent = back;
       const controls = view.state.field(field)!;
       previous.disabled = controls.first;
-      const forward = controls.last ? "加行" : "下格";
-      const leave = controls.needsParagraph ? "另起一段" : "退出";
+      const forward = controls.last ? t("加行") : t("下格");
+      const leave = controls.needsParagraph ? t("另起一段") : t("退出");
       if (next.textContent !== forward) next.textContent = forward;
       if (exit.textContent !== leave) exit.textContent = leave;
     }
     refresh();
+    const unsubscribe = subscribeLocale(refresh);
 
     const lifetime = new win.AbortController();
     const { signal } = lifetime;
@@ -93,7 +99,14 @@ export function createTableControls(
     function start(down: PointerEvent) {
       cancel();
       press = { target: down.target, ready: false };
-      if (!plain(down) || !down.isPrimary || view.compositionStarted || view.composing) return;
+      if (
+        !plain(down) ||
+        !down.isPrimary ||
+        view.compositionStarted ||
+        view.composing ||
+        view.contentDOM.querySelector(".tw-table-input[data-composing]")
+      )
+        return;
       const gesture = press;
       tracking = new win.AbortController();
       const watch = { signal: tracking.signal, passive: true, capture: true };
@@ -132,7 +145,13 @@ export function createTableControls(
       "mousedown",
       (event) => {
         // Don't blur the composing editor or dismiss the virtual keyboard.
-        if (plain(event) && (view.hasFocus || view.compositionStarted || view.composing)) {
+        if (
+          plain(event) &&
+          (view.hasFocus ||
+            view.root.activeElement?.matches(".tw-table-input") ||
+            view.compositionStarted ||
+            view.composing)
+        ) {
           event.preventDefault();
         }
       },
@@ -176,6 +195,7 @@ export function createTableControls(
       },
       destroy() {
         cancel();
+        unsubscribe();
         lifetime.abort();
       },
     };

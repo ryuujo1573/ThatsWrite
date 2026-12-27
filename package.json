@@ -9,6 +9,7 @@
   "packageManager": "pnpm@12.23.0",
   "scripts": {
     "dev": "pnpm --filter @thatswrite/playground dev",
+    "editor": "pnpm --filter @thatswrite/playground build && pnpm --filter @thatswrite/playground exec vite preview --host 127.0.0.1 --port 48179 --strictPort",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",

@@ -1,4 +1,18 @@
 export { SuspendEditorPopovers } from "./components/EditorDialogTrigger.js";
+export {
+  markdownLintPlugin,
+  MARKDOWN_LINT_PLUGIN_NAME,
+  type MarkdownLintOptions,
+} from "@thatswrite/core";
+export { changeLocale, getMessages } from "@thatswrite/core";
+export {
+  CONTEXT_MENU_PLUGIN_NAME,
+  contextMenuPlugin,
+  type ContextMenuContext,
+  type ContextMenuItem,
+  type ContextMenuOptions,
+} from "./components/ContextMenuPlugin.js";
+export { PrintButton, printPlugin, type PrintButtonProps } from "./print/index.js";
 export { HighlightPopover, type HighlightPopoverProps } from "./components/HighlightPopover.js";
 export {
   LinkImagePopover,
@@ -33,6 +47,8 @@ export {
   getTaskProgress,
   MATH_BLOCK_PLUGIN_NAME,
   mathBlockPlugin,
+  MERMAID_BLOCK_PLUGIN_NAME,
+  mermaidBlockPlugin,
   TABLE_EDITING_PLUGIN_NAME,
   tableEditingPlugin,
   TASK_LIST_PLUGIN_NAME,
@@ -75,4 +91,14 @@ export {
   type ThatsWritePlugin,
   type TreeNode,
   type TreeNodeKind,
+} from "@thatswrite/core";
+export {
+  t,
+  getLocale,
+  setLocale,
+  subscribeLocale,
+  LOCALES,
+  type Locale,
+  type Messages,
+  type MessageParams,
 } from "@thatswrite/core";

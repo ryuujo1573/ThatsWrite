@@ -1,4 +1,5 @@
 import {
+  t,
   getEditorHeadings,
   goToHeading,
   insertHeadingLink,
@@ -8,6 +9,7 @@ import {
 import { Link2, ListTree, Search } from "lucide-react";
 import { Fragment, useId, useRef, useState } from "react";
 import { Button, Dialog, Popover } from "react-aria-components";
+import { useLocale } from "../hooks/use-locale.js";
 import { EditorDialogTrigger } from "./EditorDialogTrigger.js";
 import { PopoverError } from "./LinkImagePopover.js";
 
@@ -19,6 +21,7 @@ type OutlineSource =
     };
 
 export function OutlinePopover(props: OutlineSource) {
+  useLocale();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [failedSlug, setFailedSlug] = useState<string | null>(null);
@@ -60,12 +63,12 @@ export function OutlinePopover(props: OutlineSource) {
       }}
     >
       <Button
-        aria-label="文档大纲"
+        aria-label={t("文档大纲")}
         className="tw-toolbar-btn tw-outline-trigger"
         isDisabled={"view" in props && !view}
       >
         <ListTree size={16} aria-hidden="true" />
-        <span className="tw-tool-label">大纲</span>
+        <span className="tw-tool-label">{t("大纲")}</span>
       </Button>
       <Popover
         className="tw-popover"
@@ -74,18 +77,18 @@ export function OutlinePopover(props: OutlineSource) {
         scrollRef={scrollRef}
         restoreFocus={returnFocus}
       >
-        <Dialog ref={scrollRef} className="tw-popover-dialog tw-outline" aria-label="文档大纲">
+        <Dialog ref={scrollRef} className="tw-popover-dialog tw-outline" aria-label={t("文档大纲")}>
           <div className="tw-tool-heading">
-            <span>文档大纲</span>
-            <span>{items.length} 个标题</span>
+            <span>{t("文档大纲")}</span>
+            <span>{t("{n} 个标题", { n: items.length })}</span>
           </div>
           {items.length > 0 ? (
             <div className="tw-outline-search">
               <Search size={14} aria-hidden="true" />
               <input
                 type="search"
-                aria-label="搜索标题"
-                placeholder="搜索标题"
+                aria-label={t("搜索标题")}
+                placeholder={t("搜索标题")}
                 value={query}
                 onChange={(event) => {
                   setFailedSlug(null);
@@ -100,7 +103,7 @@ export function OutlinePopover(props: OutlineSource) {
               />
             </div>
           ) : null}
-          <nav className="tw-outline-list" aria-label="章节导航">
+          <nav className="tw-outline-list" aria-label={t("章节导航")}>
             {matches.map((item) => (
               <Fragment key={item.slug}>
                 <div className="tw-outline-item" data-level={needle ? 1 : item.level}>
@@ -119,8 +122,8 @@ export function OutlinePopover(props: OutlineSource) {
                       type="button"
                       className="tw-toolbar-btn"
                       onClick={() => addLink(item)}
-                      title={"插入链接 #" + item.slug}
-                      aria-label={"插入章节链接 #" + item.slug}
+                      title={t("插入链接 #{slug}", { slug: item.slug })}
+                      aria-label={t("插入章节链接 #{slug}", { slug: item.slug })}
                       aria-describedby={failedSlug === item.slug ? errorId : undefined}
                     >
                       <Link2 size={14} aria-hidden="true" />
@@ -130,14 +133,14 @@ export function OutlinePopover(props: OutlineSource) {
                 {"view" in props && !props.readOnly && failedSlug === item.slug && (
                   <PopoverError
                     id={errorId}
-                    feedback="请先将光标放在正文或空行中，也可以选中一行内的文字作为链接。"
+                    feedback={t("请先将光标放在正文或空行中，也可以选中一行内的文字作为链接。")}
                   />
                 )}
               </Fragment>
             ))}
             {!matches.length && (
               <span className="tw-tool-note">
-                {needle ? "未找到匹配标题" : "添加标题后即可在这里跳转"}
+                {needle ? t("未找到匹配标题") : t("添加标题后即可在这里跳转")}
               </span>
             )}
           </nav>

@@ -1,8 +1,11 @@
 import {
+  t,
+  getLocale,
   CALLOUT_LABELS,
   CALLOUT_PLUGIN_NAME,
   CODE_BLOCK_PLUGIN_NAME,
   MATH_BLOCK_PLUGIN_NAME,
+  MERMAID_BLOCK_PLUGIN_NAME,
   OUTLINE_PLUGIN_NAME,
   TASK_LIST_PLUGIN_NAME,
   WRITING_STATS_PLUGIN_NAME,
@@ -15,6 +18,7 @@ import {
   getTaskProgress,
   isCodeBlockSupported,
   mountMathBlock,
+  mountMermaidBlock,
   resolveHeading,
   type OutlineHeading,
   getPluginMarkdownExtensions,
@@ -28,17 +32,21 @@ import {
   type ThatsWritePlugin,
   type TreeNodeKind,
 } from "@thatswrite/core";
-import { type ReactNode, useEffect, useId, useMemo, useRef } from "react";
+import { type ReactNode, useCallback, useId, useMemo, useRef } from "react";
+import { useLocale } from "../hooks/use-locale.js";
 import { OutlinePopover } from "../components/OutlinePopover.js";
 import { CodeBlock } from "./CodeBlock.js";
 import { ScrollableBlock } from "./ScrollableBlock.js";
 
 interface ViewRenderFlags {
+  allowImage: (url: string) => boolean;
   allowHighlight: boolean;
   allowTreeBlock: boolean;
   allowCallout: boolean;
   allowCode: boolean;
+  syntaxHighlight: boolean;
   allowMath: boolean;
+  allowMermaid: boolean;
   outline?: {
     headings: readonly OutlineHeading[];
     id: (position: number) => string;
@@ -186,7 +194,7 @@ function renderLinkNode(
     const heading = resolveHeading(headings, url);
     if (!heading) {
       return (
-        <span key={key} className="tw-missing-anchor" title={`未找到章节 ${url}`}>
+        <span key={key} className="tw-missing-anchor" title={t("未找到章节 {url}", { url })}>
           {labelChildren.length > 0 ? labelChildren : url}
         </span>
       );
@@ -214,7 +222,7 @@ function renderLinkNode(
   }
 
   return (
-    <span key={key} className="tw-view-unsafe-link" title="已拦截不安全的链接协议">
+    <span key={key} className="tw-view-unsafe-link" title={t("已拦截不安全的链接协议")}>
       {labelChildren.length > 0 ? labelChildren : url}
     </span>
   );
@@ -223,6 +231,7 @@ function renderLinkNode(
 function renderImageNode(
   node: SyntaxNode,
   source: string,
+  flags: ViewRenderFlags,
   key: string,
   asFigure = false,
 ): ReactNode {
@@ -233,6 +242,7 @@ function renderImageNode(
   const closeBracket = linkMarks[1];
   const alt = openBracket && closeBracket ? source.slice(openBracket.to, closeBracket.from) : "";
 
+  if (!flags.allowImage(url)) return source.slice(node.from, node.to);
   if (isSafeUrl(url, { allowDataImage: true })) {
     if (asFigure) {
       return (
@@ -252,7 +262,7 @@ function renderImageNode(
 
   return (
     <span key={key} className="tw-image-fallback">
-      {`[已拦截不安全图片：${alt || url}]`}
+      {t("[已拦截不安全图片：{alt}]", { alt: alt || url })}
     </span>
   );
 }
@@ -285,7 +295,7 @@ function renderListItem(
           checked={checked}
           readOnly
           disabled
-          aria-label={checked ? "已完成任务" : "未完成任务"}
+          aria-label={checked ? t("已完成任务") : t("未完成任务")}
         />
         <div>
           <span>
@@ -319,7 +329,7 @@ function renderTreeBlockTable(code: string, key: string): ReactNode | null {
       <div className="tw-tree-header">
         <span className="tw-tree-badge">TREE</span>
       </div>
-      <ScrollableBlock label="目录树，横向滚动">
+      <ScrollableBlock label={t("目录树，横向滚动")}>
         <table className="tw-tree-table">
           <tbody>
             {rows.map((row, idx) => {
@@ -356,14 +366,19 @@ function renderTreeBlockTable(code: string, key: string): ReactNode | null {
   );
 }
 
-function MathBlock({ source }: { source: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (ref.current) return mountMathBlock(ref.current, source);
-  }, [source]);
+function FencePreview({ language, source }: { language: "math" | "mermaid"; source: string }) {
+  // React 19 runs the ref cleanup before the next mount, including core's sibling fit button.
+  const ref = useCallback(
+    (container: HTMLDivElement | null) => {
+      if (!container) return;
+      const mount = language === "math" ? mountMathBlock : mountMermaidBlock;
+      return mount(container, source);
+    },
+    [language, source],
+  );
   return (
-    <div className="tw-math-block">
-      <div className="tw-math-content" ref={ref}>
+    <div className={`tw-${language}-block`}>
+      <div className={`tw-${language}-content`} ref={ref}>
         {source}
       </div>
     </div>
@@ -412,15 +427,30 @@ function renderFence(node: SyntaxNode, source: string, flags: ViewRenderFlags, k
         .getChildren("CodeText")
         .map((text) => source.slice(text.from, text.to))
         .join("");
-  if (flags.allowTreeBlock && topLevel && closed && lang?.toLowerCase() === "tree") {
-    const treeTable = renderTreeBlockTable(code, key);
-    if (treeTable) return treeTable;
-  }
-  if (flags.allowMath && topLevel && closed && lang?.toLowerCase() === "math" && code.trim()) {
-    return <MathBlock key={key} source={code} />;
+  if (topLevel && closed) {
+    const language = lang?.toLowerCase();
+    if (flags.allowTreeBlock && language === "tree") {
+      const treeTable = renderTreeBlockTable(code, key);
+      if (treeTable) return treeTable;
+    }
+    if (
+      ((flags.allowMath && language === "math") ||
+        (flags.allowMermaid && language === "mermaid")) &&
+      code.trim()
+    ) {
+      return <FencePreview key={key} language={language} source={code} />;
+    }
   }
   if (flags.allowCode && topLevel && isCodeBlockSupported(lang ?? "")) {
-    return <CodeBlock key={key} info={lang ?? ""} code={code} />;
+    return (
+      <CodeBlock
+        key={key}
+        info={lang ?? ""}
+        code={code}
+        hasBodyLine={firstBreak !== -1 && firstBreak < end}
+        syntaxHighlight={flags.syntaxHighlight}
+      />
+    );
   }
   return (
     <pre key={key} data-lang={lang}>
@@ -463,7 +493,7 @@ function renderTable(node: SyntaxNode, source: string, flags: ViewRenderFlags, k
     });
   }
   return (
-    <ScrollableBlock key={key} label="表格，横向滚动">
+    <ScrollableBlock key={key} label={t("表格，横向滚动")}>
       <table>
         <thead>
           <tr>{cells(header, key + "-header")}</tr>
@@ -516,7 +546,7 @@ function renderNode(
         const before = source.slice(node.from, imgNode.from).trim();
         const after = source.slice(imgNode.to, node.to).trim();
         if (!before && !after) {
-          return renderImageNode(imgNode, source, `${key}-fig`, true);
+          return renderImageNode(imgNode, source, flags, `${key}-fig`, true);
         }
       }
       return <p key={key}>{renderInlineChildren(node, source, flags, key)}</p>;
@@ -609,7 +639,7 @@ function renderNode(
       return renderLinkNode(node, source, flags, key);
 
     case "Image":
-      return renderImageNode(node, source, key);
+      return renderImageNode(node, source, flags, key);
 
     case "Autolink": {
       const raw = source.slice(node.from, node.to);
@@ -645,12 +675,8 @@ function renderNode(
  * Readonly Markdown view powered by `@thatswrite/core`'s shared Lezer parser.
  * Extra renderers and document tools are activated only by explicit plugins.
  */
-export function ThatsWriteView({
-  value,
-  plugins,
-  className,
-  ariaLabel = "只读 Markdown 预览",
-}: ThatsWriteViewProps) {
+export function ThatsWriteView({ value, plugins, className, ariaLabel }: ThatsWriteViewProps) {
+  const locale = useLocale();
   const article = useRef<HTMLElement>(null);
   const instanceId = useId();
   const rendered = useMemo(() => {
@@ -674,15 +700,21 @@ export function ThatsWriteView({
         }
       : undefined;
     const flags: ViewRenderFlags = {
+      allowImage: (url) => !plugins?.some((plugin) => plugin.allowImagePreview?.(url) === false),
       allowHighlight: hasPlugin(plugins, HIGHLIGHT_PLUGIN_NAME),
       allowTreeBlock: hasPlugin(plugins, TREE_BLOCK_PLUGIN_NAME),
       allowCallout: hasPlugin(plugins, CALLOUT_PLUGIN_NAME),
       allowCode: hasPlugin(plugins, CODE_BLOCK_PLUGIN_NAME),
+      syntaxHighlight: !plugins?.some((plugin) => plugin.allowCodeHighlight === false),
       allowMath: hasPlugin(plugins, MATH_BLOCK_PLUGIN_NAME),
+      allowMermaid: hasPlugin(plugins, MERMAID_BLOCK_PLUGIN_NAME),
       outline,
     };
     const stats = hasPlugin(plugins, WRITING_STATS_PLUGIN_NAME)
-      ? computeWritingStats(normalized, tree, undefined, { callouts: flags.allowCallout })
+      ? computeWritingStats(normalized, tree, undefined, {
+          callouts: flags.allowCallout,
+          wordLocale: getLocale(),
+        })
       : null;
     const progress = hasPlugin(plugins, TASK_LIST_PLUGIN_NAME)
       ? getTaskProgress(normalized, tree)
@@ -693,22 +725,26 @@ export function ThatsWriteView({
         {renderNode(tree.topNode, normalized, flags, "twv")}
         {stats || progress?.total ? (
           <div className="tw-writing-stats">
-            {stats && <span>全文 {formatWritingStats(stats)}</span>}
+            {stats && <span>{t("全文 {stats}", { stats: formatWritingStats(stats) })}</span>}
             {progress && progress.total > 0 && (
               <span>
-                任务 {progress.done}/{progress.total}
+                {t("任务 {done}/{total}", { done: progress.done, total: progress.total })}
               </span>
             )}
           </div>
         ) : null}
       </>
     );
-  }, [value, instanceId, plugins]);
+  }, [value, instanceId, plugins, locale]);
 
   const rootClassName = className ? `tw-view ${className}` : "tw-view";
 
   return (
-    <article ref={article} className={rootClassName} aria-label={ariaLabel}>
+    <article
+      ref={article}
+      className={rootClassName}
+      aria-label={ariaLabel ?? t("只读 Markdown 预览")}
+    >
       {rendered}
     </article>
   );

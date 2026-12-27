@@ -1,13 +1,18 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
 import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
+import { observeInstallation, type Installation } from "./use-pwa.js";
+import { loadWorkspace } from "./document-session.js";
 import { DUAL_SECONDARY_DOC, SAMPLE_DOCS } from "./sample-docs.js";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 let host: HTMLElement;
 let root: Root;
+let installation: Installation;
 const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
 beforeAll(() => {
   // DOM ranges in jsdom have no dimensions. CM measures them after focus.
@@ -46,12 +51,15 @@ beforeEach(() => {
     return media;
   });
   localStorage.clear();
+  sessionStorage.clear();
   host = document.body.appendChild(document.createElement("div"));
+  installation = observeInstallation();
   root = createRoot(host);
 });
 
 afterEach(() => {
   act(() => root.unmount());
+  installation.dispose();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
@@ -67,7 +75,7 @@ function load(doc?: string) {
   act(() =>
     root.render(
       <StrictMode>
-        <App />
+        <App installation={installation} />
       </StrictMode>,
     ),
   );
@@ -103,6 +111,156 @@ function chooseDual() {
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
 }
+
+describe("PWA installation", () => {
+  const firefox = "Mozilla/5.0 (Android 15; Mobile; rv:140.0) Gecko/140.0 Firefox/140.0";
+  const chrome =
+    "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36";
+  const banner = () => host.querySelector(".playground > .pg-install-guide");
+  const installButton = () =>
+    [...document.querySelectorAll<HTMLButtonElement>(".pg-file-action")].find(
+      (button) => button.textContent === "安装 ThatsWrite",
+    );
+
+  function visit(agent: string, secure = true) {
+    width = 390;
+    height = 844;
+    vi.stubGlobal("isSecureContext", secure);
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
+    load("blank");
+  }
+
+  function offer() {
+    let settle!: () => void;
+    const userChoice = new Promise<void>((resolve) => {
+      settle = resolve;
+    });
+    const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+      prompt: vi.fn(async () => {}),
+      userChoice,
+    });
+    const prevent = vi.spyOn(event, "preventDefault");
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    expect(prevent).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+    expect(event.prompt).not.toHaveBeenCalled();
+    return { prompt: event.prompt, settle };
+  }
+
+  it("leaves the browser promotion intact and only prompts on a deliberate File menu click", async () => {
+    visit(chrome);
+    click(".pg-files");
+    expect(installButton()).toBeUndefined();
+    expect(document.querySelector(".pg-file-body")!.textContent).not.toContain("桌面 Chrome");
+    const { prompt } = offer();
+    expect(banner()).toBeNull();
+    await act(async () => installButton()!.click());
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(installButton()).toBeUndefined();
+  });
+
+  it("retains offers made before the workspace mounts and consumes each at most once", async () => {
+    const { prompt } = offer();
+    visit(chrome);
+    click(".pg-files");
+    expect(installButton()).toBeTruthy();
+    const event = installation.getSnapshot();
+    if (!event || event === "installed") throw new Error("Missing installation event");
+    await act(async () => {
+      installButton()!.click();
+      await installation.prompt(event);
+    });
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(installButton()).toBeUndefined();
+  });
+
+  it("retires completed native offers without clearing a newer offer", async () => {
+    visit(chrome);
+    const older = offer();
+    const newer = offer();
+    click(".pg-files");
+    await act(async () => older.settle());
+    expect(installButton()).toBeTruthy();
+    await act(async () => newer.settle());
+    expect(installButton()).toBeUndefined();
+    offer();
+    act(() => {
+      window.dispatchEvent(new Event("appinstalled"));
+    });
+    expect(installButton()).toBeUndefined();
+    expect(document.querySelector(".pg-file-body")!.textContent).not.toContain("安装应用");
+  });
+
+  it("remembers dismissal in Android Firefox and keeps instructions in the File menu", () => {
+    visit(firefox);
+    const original = content();
+    expect(banner()?.textContent).toContain("Firefox 的 ⋮ 菜单");
+    click('[aria-label="关闭安装提示"]');
+    expect(banner()).toBeNull();
+    expect(content()).toBe(original);
+    act(() => root.render(null));
+    load("blank");
+    expect(banner()).toBeNull();
+    click(".pg-files");
+    expect(document.querySelector(".pg-file-body .pg-install-guide")?.textContent).toContain(
+      "主屏幕",
+    );
+    expect(document.querySelector(".pg-file-body")!.textContent).not.toContain("桌面 Chrome");
+    expect(installButton()).toBeUndefined();
+  });
+
+  it("allows dismissing the guide with storage disabled", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    visit(firefox);
+    click('[aria-label="关闭安装提示"]');
+    expect(banner()).toBeNull();
+  });
+
+  it("hides both Firefox hints once the app is installed", () => {
+    visit(firefox);
+    expect(banner()).toBeTruthy();
+    act(() => {
+      window.dispatchEvent(new Event("appinstalled"));
+    });
+    click(".pg-files");
+    expect(document.querySelector(".pg-install-guide")).toBeNull();
+  });
+
+  it.each([
+    [
+      "desktop Firefox",
+      "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
+      true,
+    ],
+    ["iOS Firefox", "Mozilla/5.0 (iPhone) FxiOS/140.0 Mobile/15E148", true],
+    ["Chrome without an offer", chrome, true],
+    ["insecure context", firefox, false],
+  ] as const)("avoids Firefox guidance in %s", (_, agent, secure) => {
+    visit(agent, secure);
+    click(".pg-files");
+    expect(document.querySelector(".pg-install-guide")).toBeNull();
+  });
+
+  it("hides the guide in standalone mode even before an appinstalled event", () => {
+    vi.spyOn(window, "matchMedia").mockImplementation((query) => {
+      const media = nativeMatchMedia(query);
+      if (query.includes("display-mode: standalone"))
+        Object.defineProperty(media, "matches", { value: true });
+      return media;
+    });
+    visit(firefox);
+    click(".pg-files");
+    expect(document.querySelector(".pg-install-guide")).toBeNull();
+    expect(document.querySelector(".pg-file-body")!.textContent).not.toContain("安装应用");
+  });
+});
 
 describe("Plugin workbench", () => {
   it.each([
@@ -247,7 +405,7 @@ describe("Plugin workbench", () => {
     click(".tw-task-checkbox:not(:checked)");
     click(".pg-plugins");
     const dialog = () => document.querySelector<HTMLElement>(".pg-sheet-content")!;
-    expect(dialog().querySelectorAll(".library-item")).toHaveLength(11);
+    expect(dialog().querySelectorAll(".library-item")).toHaveLength(16);
     expect(host.querySelector(".pg-main .plugin-library")).toBeNull();
     act(() =>
       dialog().querySelector<HTMLButtonElement>('button[aria-label="收起插件库"]')!.click(),
@@ -324,6 +482,42 @@ describe("Plugin workbench", () => {
     expect(raw()).toBe("> [!NOTE]\n> ");
   });
 
+  it("installs Mermaid on demand, inserts a diagram and keeps its history when disabled", () => {
+    load("blank");
+    toggleRaw();
+    const original = content();
+    const insert = () =>
+      document.querySelector<HTMLButtonElement>('button[aria-label="插入 Mermaid 图表"]');
+    showLibrary();
+    expect(host.querySelector('input[aria-label="切换Mermaid 图表插件"]')).toBeNull();
+    click('.library-item[data-plugin="mermaid-block"] .library-add');
+    click(".tw-tools-trigger");
+    act(() => insert()!.click());
+    const source = "```mermaid\nflowchart LR\n  A[开始] --> B[完成]\n```\n";
+    expect(raw()).toBe(source);
+    click('button[aria-label="分屏对比"]');
+    expect(host.querySelector(".tw-view .tw-mermaid-block")).toBeTruthy();
+    showLibrary();
+    click('input[aria-label="切换Mermaid 图表插件"]');
+    expect(host.querySelector(".tw-mermaid-block")).toBeNull();
+    expect(raw()).toBe(source);
+    expect(content()).toBe(original);
+    act(() => {
+      original.focus();
+      original.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "z",
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    expect(raw()).toBe("");
+    click(".tw-tools-trigger");
+    expect(insert()).toBeNull();
+  });
+
   it("keeps changes and real undo/redo in the same editor through layout and plugin switches", () => {
     load();
     toggleRaw();
@@ -333,7 +527,7 @@ describe("Plugin workbench", () => {
     const changed = main.replace("- [ ]", "- [x]");
     expect(raw()).toBe(changed);
     showLibrary();
-    expect(host.querySelectorAll(".library-item input:checked")).toHaveLength(10);
+    expect(host.querySelectorAll(".library-item input:checked")).toHaveLength(11);
     click('.library-footer button[title="关闭全部插件"]');
     expect(
       host.querySelector(
@@ -386,7 +580,7 @@ describe("Plugin workbench", () => {
     expect(host.querySelectorAll('.cm-content[contenteditable="false"]')).toHaveLength(2);
     expect(
       host.querySelector(
-        ".pg-caption button, .tw-task-checkbox:enabled, .tw-table-edit, .tw-math-edit, .tw-tree-edit-btn",
+        ".pg-caption button, .tw-task-checkbox:enabled, .tw-table-edit, .tw-math-edit, .tw-mermaid-edit, .tw-tree-edit-btn",
       ),
     ).toBeNull();
     choose("guide");
@@ -405,7 +599,7 @@ describe("Plugin workbench", () => {
     expect(source).toBe(SAMPLE_DOCS.find((doc) => doc.id === "guide")!.content);
     showLibrary();
     click('input[aria-label="切换段落专注插件"]');
-    expect(host.querySelectorAll(".library-item input:checked")).toHaveLength(11);
+    expect(host.querySelectorAll(".library-item input:checked")).toHaveLength(12);
     act(() => content().focus());
     await vi.waitFor(() => expect(host.querySelector(".tw-focus-line")).toBeTruthy());
     // The guide's tree is below the virtualized CM viewport. The read-only
@@ -418,5 +612,146 @@ describe("Plugin workbench", () => {
     click('button[aria-label="切换到暗色主题"]');
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(raw()).toBe(source);
+  });
+});
+
+describe("Local file workbench", () => {
+  it("accepts a file launch, blocks remote images and saves the active snapshot without remounting", async () => {
+    const initial = "- [ ] 开始\n\n![远程](https://image.invalid/private.png)\n";
+    let disk = initial;
+    let staged = "";
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const handle = {
+      kind: "file",
+      name: "local.md",
+      getFile: async () => new File([disk], "local.md"),
+      createWritable: vi.fn(async () => ({
+        write: async (text: string) => {
+          staged = text;
+          await pending;
+        },
+        close: async () => {
+          disk = staged;
+        },
+      })),
+    };
+    let launch!: (args: { files: unknown[] }) => void;
+    vi.stubGlobal("launchQueue", {
+      setConsumer: (fn: typeof launch) => {
+        launch = fn;
+      },
+    });
+    load("blank");
+    await act(async () => launch({ files: [handle] }));
+    toggleRaw();
+    const editor = content();
+    expect(raw()).toBe(initial);
+    click('button[aria-label="分屏对比"]');
+    expect(host.querySelector('img[src*="image.invalid"]')).toBeNull();
+    click(".pg-primary .tw-task-checkbox");
+    await act(async () => {
+      editor.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true }),
+      );
+    });
+    expect(staged).toBe(initial.replace("[ ]", "[x]"));
+    click(".pg-primary .tw-task-checkbox");
+    await act(async () => finish());
+    expect(disk).toBe(staged);
+    expect(raw()).toBe(initial);
+    expect(document.title).toContain("• local.md");
+    expect(content()).toBe(editor);
+    const warn = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(warn);
+    expect(warn.defaultPrevented).toBe(true);
+    click('button[aria-label="切换只读模式"]');
+    expect(host.querySelector(".pg-save")).toBeNull();
+    await act(async () => {
+      editor.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true }),
+      );
+    });
+    expect(handle.createWritable).toHaveBeenCalledOnce();
+  });
+
+  it("restores unsaved Markdown and the recent file menu after a fresh mount", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    history.replaceState({}, "", "/?doc=blank");
+    const mount = async () => {
+      const startup = await loadWorkspace();
+      act(() =>
+        root.render(
+          <StrictMode>
+            <App installation={installation} startup={startup} />
+          </StrictMode>,
+        ),
+      );
+      return startup.recovery!;
+    };
+    const recovery = await mount();
+    const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const file = new File(["# 计划\n\n- [ ] 审阅"], "计划.md");
+    Object.defineProperty(input, "files", { value: [file] });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      await vi.waitFor(async () => expect(await recovery.store.recents()).toHaveLength(1));
+    });
+    toggleRaw();
+    expect(raw()).toBe("# 计划\n\n- [ ] 审阅");
+    click(".pg-primary .tw-task-checkbox");
+    await act(async () => {
+      await vi.waitFor(() => expect(recovery.status).toBe("ready"));
+    });
+    expect(raw()).toBe("# 计划\n\n- [x] 审阅");
+    expect(host.querySelector(".pg-backup")?.textContent).toBe("草稿已备份");
+    const tab = history.state.thatsWriteTab;
+    history.pushState({ section: 1 }, "", "#review");
+    act(() => {
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(history.state).toEqual({ section: 1, thatsWriteTab: tab });
+    expect(location.hash).toBe("#review");
+    const warn = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(warn);
+    expect(warn.defaultPrevented).toBe(false);
+
+    act(() => root.unmount());
+    root = createRoot(host);
+    await mount();
+    toggleRaw();
+    expect(raw()).toBe("# 计划\n\n- [x] 审阅");
+    expect(document.title).toContain("• 计划.md");
+    click(".pg-files");
+    expect(document.querySelector('[aria-label="最近打开"] bdi')?.textContent).toBe("计划.md");
+    expect((await recovery.store.recents())[0]?.raw).toBe("# 计划\n\n- [ ] 审阅");
+  });
+
+  it("preserves a draft on picker cancellation and only offers a download for an imported copy", async () => {
+    const picker = vi.fn().mockRejectedValue(new DOMException("cancel", "AbortError"));
+    vi.stubGlobal("showOpenFilePicker", picker);
+    load();
+    toggleRaw();
+    click(".pg-primary .tw-task-checkbox:not(:checked)");
+    const draft = raw();
+    await act(async () => {
+      content().dispatchEvent(
+        new KeyboardEvent("keydown", { key: "o", ctrlKey: true, bubbles: true }),
+      );
+    });
+    expect(picker).toHaveBeenCalledOnce();
+    expect(raw()).toBe(draft);
+    expect(document.querySelector(".pg-file-notice")).toBeNull();
+    const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", { value: [new File(["# local"], "a.md")] });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(raw()).toBe("# local");
+    expect(host.querySelector(".pg-save")?.getAttribute("aria-label")).toBe("下载");
+    choose("field-notes");
+    expect(raw()).toBe(draft);
   });
 });

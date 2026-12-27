@@ -2,6 +2,7 @@ import { isolateHistory } from "@codemirror/commands";
 import { countColumn, Facet } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import { IterMode, type SyntaxNode } from "@lezer/common";
+import { t } from "../i18n.js";
 import { documentSnapshot } from "../markdown/document-snapshot.js";
 import { formatCommandAnnotation } from "../state/mode-compartment.js";
 import type { ThatsWritePlugin } from "../types.js";
@@ -9,11 +10,21 @@ import type { ThatsWritePlugin } from "../types.js";
 export const CALLOUT_PLUGIN_NAME = "callout";
 export type CalloutKind = "NOTE" | "TIP" | "IMPORTANT" | "WARNING" | "CAUTION";
 export const CALLOUT_LABELS: Record<CalloutKind, string> = {
-  NOTE: "说明",
-  TIP: "提示",
-  IMPORTANT: "重要",
-  WARNING: "警告",
-  CAUTION: "当心",
+  get NOTE() {
+    return t("说明");
+  },
+  get TIP() {
+    return t("提示");
+  },
+  get IMPORTANT() {
+    return t("重要");
+  },
+  get WARNING() {
+    return t("警告");
+  },
+  get CAUTION() {
+    return t("当心");
+  },
 };
 
 /** Match one physical line. The caller checks the blockquote's AST ancestry. */
@@ -40,18 +51,20 @@ export function getCalloutHeader(node: SyntaxNode, source: string) {
 }
 
 class CalloutTitle extends WidgetType {
+  private readonly label: string;
   constructor(readonly kind: CalloutKind) {
     super();
+    this.label = CALLOUT_LABELS[kind];
   }
 
   override eq(other: CalloutTitle) {
-    return this.kind === other.kind;
+    return this.kind === other.kind && this.label === other.label;
   }
 
   override toDOM(view: EditorView) {
     const title = view.dom.ownerDocument.createElement("span");
     title.className = "tw-callout-title";
-    title.textContent = CALLOUT_LABELS[this.kind];
+    title.textContent = this.label;
     return title;
   }
 

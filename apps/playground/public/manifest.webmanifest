@@ -1,0 +1,117 @@
+{
+  "id": "/",
+  "name": "ThatsWrite",
+  "short_name": "ThatsWrite",
+  "lang": "zh-CN",
+  "description": "本地 Markdown 编辑器，支持离线写作、实时预览和源码编辑。",
+  "description_localized": {
+    "zh-CN": "本地 Markdown 编辑器，支持离线写作、实时预览和源码编辑。",
+    "zh-TW": "在本機執行的 Markdown 編輯器，支援離線寫作、即時預覽和原始碼編輯。",
+    "en": "A local Markdown editor with offline writing, live preview and source editing.",
+    "ja": "オフラインでの執筆、ライブプレビュー、ソース編集に対応したローカルのMarkdownエディタです。",
+    "es": "Editor local de Markdown con escritura sin conexión, vista previa en vivo y edición del código fuente.",
+    "fr": "Éditeur Markdown local pour écrire hors connexion, afficher un aperçu en direct et modifier le code source.",
+    "it": "Editor Markdown locale per scrivere offline, vedere l’anteprima in tempo reale e modificare il codice sorgente.",
+    "ar": {
+      "value": "محرّر Markdown محلي يدعم الكتابة بلا اتصال والمعاينة المباشرة وتحرير المصدر.",
+      "dir": "rtl"
+    },
+    "ko": "오프라인 글쓰기, 실시간 미리 보기, 소스 편집을 지원하는 로컬 Markdown 편집기입니다.",
+    "km": "កម្មវិធីកែសម្រួល Markdown លើឧបករណ៍របស់អ្នក។ អ្នកអាចសរសេរក្រៅបណ្ដាញ មើលលទ្ធផលផ្ទាល់ និងកែសម្រួលកូដប្រភព។",
+    "zh-x-dave": "🏠✎ 歪比巴卜，📴 ◉ ‹› 哔哩叭啦！",
+    "zh-Hant": "在本機執行的 Markdown 編輯器，支援離線寫作、即時預覽和原始碼編輯。"
+  },
+  "start_url": "/?doc=blank",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "theme_color": "oklch(0.48 0.17 260)",
+  "background_color": "oklch(0.969 0.006 254)",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ],
+  "file_handlers": [
+    {
+      "action": "/?doc=blank",
+      "accept": { "text/markdown": [".md", ".markdown", ".mdown", ".mkd"] },
+      "launch_type": "multiple-clients"
+    }
+  ],
+  "protocol_handlers": [{ "protocol": "web+thatswrite", "url": "/#protocol=%s" }],
+  "launch_handler": { "client_mode": "navigate-new" },
+  "shortcuts": [
+    {
+      "name": "新建文档",
+      "name_localized": {
+        "zh-x-dave": "📄＋ 叮咚",
+        "zh-CN": "新建文档",
+        "zh-TW": "新增文件",
+        "zh-Hant": "新增文件",
+        "en": "New Document",
+        "ja": "新規書類",
+        "es": "Nuevo documento",
+        "fr": "Nouveau document",
+        "it": "Nuovo documento",
+        "ar": { "value": "مستند جديد", "dir": "rtl" },
+        "ko": "새 문서",
+        "km": "ឯកសារថ្មី"
+      },
+      "url": "/?doc=blank"
+    },
+    {
+      "name": "打开本地文件",
+      "name_localized": {
+        "zh-x-dave": "📂 哇咔…",
+        "zh-CN": "打开本地文件",
+        "zh-TW": "開啟本機檔案",
+        "zh-Hant": "開啟本機檔案",
+        "en": "Open Local File…",
+        "ja": "ローカルファイルを開く…",
+        "es": "Abrir archivo local…",
+        "fr": "Ouvrir un fichier local…",
+        "it": "Apri file locale…",
+        "ar": { "value": "فتح ملف محلي…", "dir": "rtl" },
+        "ko": "로컬 파일 열기…",
+        "km": "បើកឯកសារក្នុងឧបករណ៍…"
+      },
+      "url": "/#open"
+    },
+    {
+      "name": "最近打开",
+      "name_localized": {
+        "zh-x-dave": "🕘 滴答",
+        "zh-CN": "最近打开",
+        "zh-TW": "最近開啟",
+        "zh-Hant": "最近開啟",
+        "en": "Recent Files",
+        "ja": "最近開いたファイル",
+        "es": "Archivos recientes",
+        "fr": "Fichiers récents",
+        "it": "File recenti",
+        "ar": { "value": "الملفات الأخيرة", "dir": "rtl" },
+        "ko": "최근 파일",
+        "km": "ឯកសារថ្មីៗ"
+      },
+      "url": "/?doc=blank&library=recent"
+    },
+    {
+      "name": "本机草稿",
+      "name_localized": {
+        "zh-x-dave": "🗒️ 咕叽咕叽",
+        "zh-CN": "本机草稿",
+        "zh-TW": "本機草稿",
+        "zh-Hant": "本機草稿",
+        "en": "Local Drafts",
+        "ja": "ローカルの下書き",
+        "es": "Borradores locales",
+        "fr": "Brouillons locaux",
+        "it": "Bozze locali",
+        "ar": { "value": "المسودات المحلية", "dir": "rtl" },
+        "ko": "로컬 초안",
+        "km": "សេចក្ដីព្រាងក្នុងឧបករណ៍"
+      },
+      "url": "/?doc=blank&library=drafts"
+    }
+  ]
+}

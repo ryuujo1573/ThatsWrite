@@ -47,6 +47,26 @@ function focusedLines({ view }: ThatsWriteEditorInstance) {
 }
 
 describe("Writing statistics", () => {
+  it("can segment non-Latin prose without counting markup, destinations or code blocks", () => {
+    const text = "أهلاً **بك** [هنا](https://example.com)\n\n~~~ts\nfoo bar\n~~~";
+    const tree = parseMarkdown(text);
+    expect(computeWritingStats(text, tree, undefined, { wordLocale: "ar" }).words).toBe(3);
+    expect(
+      computeWritingStats(text, tree, { from: 0, to: text.indexOf("[") }, { wordLocale: "ar" })
+        .words,
+    ).toBe(2);
+    for (const [wordLocale, prose] of [
+      ["km", "សួស្ដី ពិភពលោក"],
+      ["ko", "안녕하세요 세계"],
+      ["ja", "東京 大阪"],
+    ] as const) {
+      expect(
+        computeWritingStats(prose, parseMarkdown(prose), undefined, { wordLocale }).words,
+      ).toBeGreaterThanOrEqual(2);
+    }
+    expect(computeWritingStats(text, tree)).toEqual(stats(text));
+  });
+
   it("counts Han, Latin/digit runs and non-space Unicode code points independently", () => {
     expect(stats("**中文** [API](url) 2026！")).toEqual({ han: 2, words: 2, characters: 10 });
     expect(stats("𠀀🙂 ÀéB42，かな")).toEqual({ han: 1, words: 1, characters: 10 });

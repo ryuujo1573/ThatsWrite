@@ -1,0 +1,103 @@
+@layer thatswrite.editor {
+  .tw-mermaid-block {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--tw-space-2);
+    box-sizing: border-box;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    padding: var(--tw-space-2);
+    border: 1px solid var(--tw-border-subtle);
+    border-radius: var(--tw-radius-md);
+    background: var(--tw-surface-elevated);
+    color: var(--tw-text-primary);
+  }
+
+  .tw-view .tw-mermaid-block:not(:last-child) {
+    margin-block-end: var(--tw-space-3);
+  }
+
+  .tw-mermaid-preview {
+    background: var(--tw-codeblock-bg);
+  }
+
+  .tw-mermaid-content {
+    /* Give controls their own line only when a visible button exists. */
+    order: 1;
+    flex: 0 0 100%;
+    contain: inline-size;
+    min-inline-size: 0;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: var(--tw-font-size-sm) / 1.6 var(--tw-font-mono);
+  }
+
+  .tw-mermaid-content [role="status"] {
+    color: var(--tw-text-secondary);
+    font: var(--tw-font-size-sm) / 1.6 var(--tw-font-sans);
+  }
+
+  /* Keep labels at diagram scale. Only the diagram scrolls in a narrow pane. */
+  .tw-mermaid-content .tw-mermaid-image {
+    display: block;
+    margin-inline: auto;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .tw-mermaid-content[data-fit="true"] .tw-mermaid-image {
+    max-width: 100%;
+  }
+
+  .tw-mermaid-block:has(.tw-mermaid-edit:not([hidden])) .tw-mermaid-image {
+    cursor: pointer;
+  }
+
+  :is(.tw-mermaid-edit, .tw-mermaid-fit)[hidden] {
+    display: none;
+  }
+
+  .tw-mermaid-edit,
+  .tw-mermaid-fit {
+    min-block-size: var(--tw-space-8);
+    padding-inline: var(--tw-space-3);
+    border: 1px solid var(--tw-border-default);
+    border-radius: var(--tw-radius-sm);
+    background: var(--tw-surface);
+    color: var(--tw-text-secondary);
+    font: var(--tw-font-size-xs) / 1.5 var(--tw-font-sans);
+    white-space: normal;
+    cursor: pointer;
+  }
+
+  :is(.tw-mermaid-edit, .tw-mermaid-fit):hover {
+    background: var(--tw-surface-hover);
+    color: var(--tw-text-strong);
+  }
+
+  :is(.tw-mermaid-edit, .tw-mermaid-fit):active {
+    background: var(--tw-surface-active);
+  }
+
+  .tw-mermaid-edit:focus-visible,
+  .tw-mermaid-fit:focus-visible,
+  .tw-mermaid-content:focus-visible {
+    outline: 2px solid var(--tw-accent);
+    outline-offset: var(--tw-space-1);
+  }
+
+  @media (any-pointer: coarse) {
+    .tw-mermaid-edit,
+    .tw-mermaid-fit {
+      min-inline-size: 44px;
+      min-block-size: 44px;
+    }
+  }
+}

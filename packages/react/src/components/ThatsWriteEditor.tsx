@@ -1,4 +1,5 @@
 import {
+  t,
   createThatsWriteEditor,
   EMPTY_FORMAT_STATE,
   HIGHLIGHT_PLUGIN_NAME,
@@ -10,6 +11,7 @@ import {
 } from "@thatswrite/core";
 import { Info } from "lucide-react";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useLocale } from "../hooks/use-locale.js";
 import { DEFAULT_MODE_STORAGE_KEY, useModeStorage } from "../hooks/use-mode-storage.js";
 import { Toolbar } from "./Toolbar.js";
 
@@ -72,8 +74,9 @@ export function ThatsWriteEditor({
   showToolbar = true,
   plugins,
   className,
-  ariaLabel = "Markdown 富文本编辑器",
+  ariaLabel,
 }: ThatsWriteEditorProps) {
+  useLocale();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const instanceRef = useRef<ThatsWriteEditorInstance | null>(null);
   const [editorView, setEditorView] = useState<EditorView | null>(null);
@@ -163,6 +166,10 @@ export function ThatsWriteEditor({
     if (instance.view.state !== before) refreshToolbar();
   }, [plugins]);
 
+  useEffect(() => {
+    instanceRef.current?.setLabels({ ariaLabel, placeholder });
+  }, [ariaLabel, placeholder]);
+
   // Sync controlled `value`
   useEffect(() => {
     if (value === undefined) return;
@@ -233,10 +240,10 @@ export function ThatsWriteEditor({
         <div className="tw-mode-hint" role="status" aria-live="polite">
           <span className="tw-mode-hint-text">
             <Info size={14} aria-hidden="true" />
-            <span>可在此切换编辑模式：纯编辑 / 实时预览 / 源代码</span>
+            <span>{t("可在此切换编辑模式：纯编辑 / 实时预览 / 源代码")}</span>
           </span>
           <button type="button" className="tw-mode-hint-dismiss" onClick={handleDismissHint}>
-            知道了
+            {t("知道了")}
           </button>
         </div>
       ) : null}

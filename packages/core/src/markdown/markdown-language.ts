@@ -70,18 +70,21 @@ export function parseLinkMarkdown(
 export function createMarkdownLanguage(
   extraExtensions: MarkdownConfig[] = [],
   languageResolvers: readonly ((info: string) => string | undefined)[] = [],
+  allowCodeHighlight = true,
 ) {
   return markdown({
     base: markdownLanguage,
-    codeLanguages: languageResolvers.length
-      ? (info) => {
-          for (const resolve of languageResolvers) {
-            const name = resolve(info);
-            if (name) return LanguageDescription.matchLanguageName(languages, name, true);
+    codeLanguages: !allowCodeHighlight
+      ? undefined
+      : languageResolvers.length
+        ? (info) => {
+            for (const resolve of languageResolvers) {
+              const name = resolve(info);
+              if (name) return LanguageDescription.matchLanguageName(languages, name, true);
+            }
+            return LanguageDescription.matchLanguageName(languages, info, true);
           }
-          return LanguageDescription.matchLanguageName(languages, info, true);
-        }
-      : languages,
+        : languages,
     extensions: createMarkdownExtensions(extraExtensions),
   });
 }

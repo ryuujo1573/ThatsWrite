@@ -8,6 +8,8 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import type { SyntaxNodeRef } from "@lezer/common";
+import { localeChanged } from "../editor-locale.js";
+import { t } from "../i18n.js";
 import { getLinkTarget } from "../markdown/link-target.js";
 import { parseImageMarkdown } from "../markdown/markdown-language.js";
 import {
@@ -47,6 +49,10 @@ const INLINE_FORMATTED_NODES = new Set([
   "Link",
   "Image",
 ]);
+
+// CodeMirror samples unmarked text to estimate every offscreen line. Exclude
+// our shorter, monospaced code lines so scrolling past a fence keeps its anchor.
+const codeBodyMark = Decoration.mark({ class: "tw-codeblock-text" });
 
 function selectionTouchesRange(selection: EditorSelection, from: number, to: number): boolean {
   for (const range of selection.ranges) {
@@ -235,6 +241,8 @@ function buildDecorations(
                   Decoration.mark({ class: "tw-codeblock-fence-dim" }).range(line.from, line.to),
                 );
               }
+            } else if (line.length > 0) {
+              decos.push(codeBodyMark.range(line.from, line.to));
             }
           }
           // Skip descending into code block text so nothing inside code is ever transformed
@@ -269,7 +277,14 @@ function buildDecorations(
           } else {
             decos.push(
               Decoration.replace({
-                widget: new TaskCheckboxWidget(checked, from, to, readOnly),
+                widget: new TaskCheckboxWidget(
+                  checked,
+                  from,
+                  to,
+                  readOnly,
+                  doc.sliceString(to, line.to).trim(),
+                  line.number,
+                ),
               }).range(from, to),
             );
           }
@@ -370,8 +385,8 @@ function buildDecorations(
               Decoration.mark({
                 class: safe ? "tw-link" : "tw-link tw-link-unsafe",
                 attributes: safe
-                  ? { "data-tw-href": href, title: `${href}（按住 ⌘/Ctrl 点击打开）` }
-                  : { title: "不安全的链接协议" },
+                  ? { "data-tw-href": href, title: t("{href}（按住 ⌘/Ctrl 点击打开）", { href }) }
+                  : { title: t("不安全的链接协议") },
               }).range(textFrom, textTo),
             );
           }
@@ -392,6 +407,8 @@ function buildDecorations(
           const raw = doc.sliceString(from, to);
           const parsed = parseImageMarkdown(raw);
           if (!parsed) return;
+          if (plugins.some((plugin) => plugin.allowImagePreview?.(parsed.url) === false))
+            return false;
           const active = canReveal && selectionTouchesRange(selection, from, to);
 
           if (active) {
@@ -509,6 +526,7 @@ export function createThreeModeDecorationPlugin(
           released ||
           (!selecting && update.selectionSet) ||
           update.viewportChanged ||
+          update.transactions.some(localeChanged) ||
           syntaxTree(startState) !== syntaxTree(state)
         ) {
           this.decorations = buildDecorations(update.view, plugins, this.displayedSelection);

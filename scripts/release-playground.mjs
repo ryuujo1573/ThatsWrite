@@ -74,7 +74,19 @@ try {
   ) {
     throw new Error("The artifact does not contain the expected Vite entry points.");
   }
-  const files = ["index.html", ...entries, "favicon.svg", "LICENSE.txt", "THIRD-PARTY-NOTICES.md"];
+  const files = [
+    "index.html",
+    ...entries,
+    "favicon.svg",
+    "LICENSE.txt",
+    "THIRD-PARTY-NOTICES.md",
+    "manifest.webmanifest",
+    "plugin-assets.json",
+    "sw.js",
+    "icon-180.png",
+    "icon-192.png",
+    "icon-512.png",
+  ];
   for (const file of [...files, "_headers"]) {
     if (!readFileSync(join(assets, file)).length) throw new Error(`Empty artifact file: ${file}`);
   }
