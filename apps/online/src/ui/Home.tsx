@@ -16,6 +16,7 @@ import {
   Files,
   FileText,
   HardDrive,
+  KeyRound,
   LockKeyhole,
   LogOut,
   Menu,
@@ -41,6 +42,7 @@ import {
   MAX_MARKDOWN,
   type Entry,
   type Library,
+  type Session,
   type User,
 } from "../shared/model.js";
 import {
@@ -53,6 +55,7 @@ import {
   Sheet,
   ThemeSwitch,
   Warning,
+  zakoAccountPage,
   type Option,
 } from "./chrome.js";
 import { Landscape } from "./Landscape.js";
@@ -136,6 +139,7 @@ function TemplateThumb({ index }: { index: number }) {
 }
 interface Props {
   user: User;
+  login?: Session["login"];
   logout: () => Promise<void>;
   restore: (file: File) => void;
   onSessionLost: () => void;
@@ -155,7 +159,8 @@ function mergePage(previous: Library, page: Library): Library {
   };
 }
 
-function AccountHome({ user, logout, restore, onSessionLost }: Props) {
+function AccountHome({ user, login, logout, restore, onSessionLost }: Props) {
+  const accountPage = zakoAccountPage(login);
   const [library, setLibrary] = useState<Library | null>(null);
   const [section, select] = useState<Section>("mine");
   const [question, ask] = useState<Decision | null>(null);
@@ -728,6 +733,21 @@ function AccountHome({ user, logout, restore, onSessionLost }: Props) {
               <Copy />
             </button>
           </div>
+          {accountPage && (
+            <a
+              className="od-account-link"
+              href={accountPage}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <KeyRound size={20} aria-hidden="true" />
+              <span>
+                <strong>Zako 账号管理</strong>
+                <small>管理通行密钥或退出 Zako</small>
+              </span>
+              <ArrowUpRight size={16} aria-hidden="true" />
+            </a>
+          )}
           <div className="od-actions">
             <button className="od-btn" onClick={() => show("privacy")}>
               <ShieldCheck />
@@ -741,7 +761,7 @@ function AccountHome({ user, logout, restore, onSessionLost }: Props) {
               }}
             >
               <LogOut />
-              退出登录
+              {accountPage ? "退出文档库" : "退出登录"}
             </button>
           </div>
         </Sheet>

@@ -455,9 +455,34 @@
   .od-copy-id code {
     user-select: all;
   }
+  .od-account-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 16px;
+    border: 1px solid var(--od-border);
+    border-radius: 8px;
+    padding: 12px;
+    color: var(--od-accent);
+    text-decoration: none;
+    text-wrap: pretty;
+  }
+  .od-account-link span {
+    display: grid;
+    flex: 1;
+    gap: 4px;
+  }
+  .od-account-link strong {
+    color: var(--od-text);
+  }
+  .od-account-link small {
+    font-size: 13px;
+    color: var(--od-muted);
+  }
   @media (hover: hover) {
     :is(.od-side, .od-side-small) nav button:hover,
     .od-drive-link:hover,
+    .od-account-link:hover,
     .od-row:hover,
     .od-me:hover {
       background: var(--od-subtle);
@@ -473,6 +498,25 @@
   }
 }
 @layer online.responsive {
+  @media (max-height: 500px) {
+    .od-sheet-content:has(> .od-account-link) {
+      padding-bottom: 12px;
+    }
+    .od-account {
+      padding-bottom: 8px;
+    }
+    .od-copy-id {
+      margin-top: 4px;
+      padding-block: 8px;
+    }
+    .od-account-link {
+      margin-top: 8px;
+      padding-block: 8px;
+    }
+    .od-account-link + .od-actions {
+      margin-top: 12px;
+    }
+  }
   @media (hover: none) and (pointer: coarse) {
     .od-search kbd {
       display: none;
