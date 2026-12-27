@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ArrowRight, ArrowUpRight, Check, Cloud, LockKeyhole, LoaderCircle } from "lucide-react";
 import { api, explain, post } from "../client/api.js";
 import type { Session } from "../shared/model.js";
-import { Avatar, Mark, Privacy, Sheet, ThemeSwitch, Warning } from "./chrome.js";
+import { Avatar, Mark, Privacy, Sheet, ThemeSwitch, Warning, zakoAccountPage } from "./chrome.js";
 import { Landscape } from "./Landscape.js";
 import "./login.css";
 
@@ -29,7 +29,18 @@ export function Login({
   const [message, setMessage] = useState(error);
   const [privacy, setPrivacy] = useState(false);
   const local = session.login === "local";
-  const zako = session.login === "oidc" && location.hostname === "write.zako.tv";
+  const zako = zakoAccountPage(session.login);
+  function loginHint() {
+    if (local) return "本地预览 · 选择一个独立测试账号";
+    if (signedOut)
+      return zako
+        ? "已退出文档库。在公共设备上，请同时退出 Zako。"
+        : "已退出文档库。在公共设备上，请同时退出站点账号。";
+    if (forward) return "登录后将返回这个分享链接。";
+    if (session.login === "unavailable") return null;
+    return zako ? "首次使用？下一步可免费注册。" : "接下来将前往此站点的登录页。";
+  }
+  const hint = loginHint();
   async function signIn() {
     setBusy(true);
     setMessage("");
@@ -58,15 +69,7 @@ export function Login({
         </header>
         <div className="od-sign">
           <h1>{forward ? "打开共享文档" : "登录文档库"}</h1>
-          <p className="od-support">
-            {local
-              ? "本地预览 · 选择一个独立测试账号"
-              : signedOut && zako
-                ? "已退出文档库。在公共设备上，请同时退出 Zako。"
-                : forward
-                  ? "登录后将返回这个分享链接。"
-                  : "首次使用？下一步可免费注册。"}
-          </p>
+          {hint && <p className="od-support">{hint}</p>}
           {local && (
             <fieldset className="od-identities" aria-label="选择测试账号">
               {accounts.map(([id, name], i) => (
@@ -97,7 +100,7 @@ export function Login({
                 </>
               ) : (
                 <>
-                  {local ? "进入文档库" : "使用 Zako 登录"}
+                  {local ? "进入文档库" : zako ? "使用 Zako 登录" : "使用站点账号登录"}
                   <ArrowRight />
                 </>
               )}
@@ -119,12 +122,7 @@ export function Login({
         </div>
         <footer>
           {zako ? (
-            <a
-              className="od-identity-link"
-              href="https://login.zako.tv/account"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
+            <a className="od-identity-link" href={zako} target="_blank" rel="noopener noreferrer">
               {signedOut ? "前往退出 Zako" : "Zako 账号管理"}
               <ArrowUpRight size={14} aria-hidden="true" />
             </a>

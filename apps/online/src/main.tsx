@@ -239,6 +239,7 @@ export function App() {
         ) : (
           <Home
             user={user}
+            login={session.login}
             logout={logout}
             restore={restore}
             onSessionLost={() => {

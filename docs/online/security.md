@@ -16,6 +16,7 @@
 
 - 以 [OIDC Authorization Code](https://www.ory.com/docs/oauth2-oidc/authorization-code-flow) 对接外部身份提供方。服务端 [oauth4webapi](https://github.com/panva/oauth4webapi) 校验回调、签名、签发者、受众、有效期与 nonce。授权请求使用 PKCE S256 和一次性 state，端点限制在配置的 HTTPS 签发源。[OAuth 安全最佳实践](https://www.rfc-editor.org/rfc/rfc9700.html) 给出了授权码拦截、回调及跨站请求的防护背景。
 - 用户 ID 来自已验证的 `iss` 和 `sub`。同名、同邮箱、同 Google Drive 均不自动关联。所有新用户为免费用户。应用会话 Cookie 只含随机标识，服务按摘要查状态，不把 OAuth 令牌交给前端。登出应用后还需在公共设备上[退出 Zako](https://login.zako.tv/account)。
+- 仅官方站点的 OIDC 会话提供 Zako 账号管理入口。链接使用固定地址，不携带文档地址、账号 ID 或邀请令牌。新注册的写作账号可在身份域[重新验证](https://www.ory.com/docs/kratos/session-management/refresh-extend-sessions)现有通行密钥后添加备用密钥。门户绑定当前身份和会话，只提交一次指定的 [Ory 设置操作](https://www.ory.com/docs/kratos/self-service/flows/user-settings)。浏览器通过 [WebAuthn 的排除列表](https://www.w3.org/TR/webauthn-3/#dom-publickeycredentialcreationoptions-excludecredentials)避免重复登记，身份端回读新旧凭据后才确认成功。添加登录方式不会修改文档权限、恢复码或高密文档的密钥。
 - 浏览器写请求须提供同源 Origin 与应用请求头。WebSocket 也检查 Origin。Worker 按会话重建内部身份，不转发浏览器伪造的身份头。写入时校验活动账号、文档授权和版本。回调与注销并发时，未完成的流程被取消。注销冻结会话后向正在服务它的文档库撤销租约，未能确认全部撤销时返回部分失败。
 - 个人库是存储与配额的边界。共享收件箱只存地址，列出共享文档时按来源库现有权限重新取摘要。授权和待投递地址在同一事务中提交，投递失败由 [Durable Object Alarm](https://developers.cloudflare.com/durable-objects/api/alarms/) 重新检查并投递。收件箱里有地址本身不赋予访问权。
 - 邀请链接的令牌置于 URL 片段，登录后兑换到当前账号。等待跳转时在本标签页的 sessionStorage 临时保存目的地，最长 10 分钟。数据库留存令牌摘要。请勿将有效邀请发到公开渠道、截图或日志。移除、降级和撤销规则见[权限矩阵](access.md)。

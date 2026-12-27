@@ -54,9 +54,20 @@ describe("Zako sign-in", () => {
     expect(host.innerHTML).not.toContain("sample-token");
   });
 
-  it("does not link custom installations to the production account page", () => {
-    vi.stubGlobal("location", new URL("https://test.example/"));
-    show();
-    expect(host.querySelector("footer a")).toBeNull();
-  });
+  it.each(["https://test.example/", "https://write.zako.tv:8443/", "http://write.zako.tv/"])(
+    "does not advertise Zako or open registration on %s",
+    (origin) => {
+      vi.stubGlobal("location", new URL(origin));
+      show();
+      expect(host.querySelector("footer a")).toBeNull();
+      expect(host.textContent).not.toMatch(/Zako|注册/);
+      expect(host.querySelector(".od-continue")?.textContent).toContain("使用站点账号登录");
+      show(true);
+      expect(host.textContent).toContain("已退出文档库");
+      expect(host.textContent).not.toMatch(/Zako|注册/);
+      show(false, "#/d/owner/id?key=sample-token");
+      expect(host.textContent).toContain("登录后将返回这个分享链接");
+      expect(host.innerHTML).not.toContain("sample-token");
+    },
+  );
 });

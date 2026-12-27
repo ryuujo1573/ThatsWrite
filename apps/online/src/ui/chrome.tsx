@@ -22,6 +22,15 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import type { Session } from "../shared/model.js";
+
+// Other deployments can use a different OIDC issuer. Only the hosted app
+// should direct its users to the production Zako account portal.
+export function zakoAccountPage(login: Session["login"] | undefined) {
+  return login === "oidc" && location.origin === "https://write.zako.tv"
+    ? "https://login.zako.tv/account"
+    : undefined;
+}
 
 export function Mark({ small = false }: { small?: boolean }) {
   return (

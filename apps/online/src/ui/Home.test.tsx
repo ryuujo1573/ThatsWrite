@@ -92,6 +92,48 @@ function titles() {
 const bytes = () => new TextEncoder().encode("本地正文").buffer;
 
 describe("Home account lifetime", () => {
+  it.each([
+    ["https://write.zako.tv", "oidc", true],
+    ["https://write.zako.tv", "local", false],
+    ["https://self-hosted.example", "oidc", false],
+    ["https://write.zako.tv:8443", "oidc", false],
+  ] as const)(
+    "keeps the %s %s account panel on its own identity provider",
+    async (origin, login, expected) => {
+      vi.stubGlobal("location", new URL(origin + "/#/"));
+      await act(async () =>
+        root.render(
+          <Home
+            user={first}
+            login={login}
+            onSessionLost={lost}
+            logout={logout}
+            restore={restore}
+          />,
+        ),
+      );
+      await act(async () => host.querySelector<HTMLButtonElement>(".od-me")!.click());
+      const panel = document.querySelector('[role="dialog"]')!;
+      expect(panel.textContent).toContain("我的账号");
+      const link = panel.querySelector<HTMLAnchorElement>("a");
+      if (expected) {
+        expect(link?.href).toBe("https://login.zako.tv/account");
+        expect(link?.target).toBe("_blank");
+        expect(link?.relList.contains("noreferrer")).toBe(true);
+        expect(link?.relList.contains("noopener")).toBe(true);
+        expect(link?.textContent).toContain("通行密钥");
+        expect(link?.href).not.toContain(first.id);
+        expect(panel.textContent).toContain("退出 Zako");
+        expect(panel.textContent).toContain("退出文档库");
+      } else {
+        expect(link).toBeNull();
+        expect(panel.textContent).not.toContain("Zako");
+        expect(panel.textContent).toContain("退出登录");
+      }
+      expect(logout).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(["md", "MARKDOWN", "MDOWN", "mkd"])(
     "imports .%s into the active library and opens the returned document",
     async (extension) => {
