@@ -132,6 +132,7 @@ function OpenDocument({ user, hash }: { user: User; hash: string }) {
 export function App() {
   const switching = useRef(false);
   const [closing, close] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
   const [session, change] = useState<Session | null>(null);
   const [error, warn] = useState(
     new URLSearchParams(location.search).get("login") === "failed"
@@ -142,6 +143,7 @@ export function App() {
   const [file, restore] = useState<File | null>(null);
   function ready(data: Session) {
     bindAccount(data.user?.id);
+    if (data.user) setSignedOut(false);
     switching.current = false;
     close(false);
     change(data);
@@ -181,6 +183,7 @@ export function App() {
     let message = "";
     try {
       await api.logout();
+      setSignedOut(true);
     } catch (e) {
       message = explain(e);
     }
@@ -203,6 +206,7 @@ export function App() {
       <Login
         session={session}
         done={ready}
+        signedOut={signedOut}
         error={error}
         forward={address.test(hash) ? hash : ""}
       />
