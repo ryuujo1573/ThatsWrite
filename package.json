@@ -24,7 +24,8 @@
     "online:bundle": "node scripts/bundle-online.mjs && node apps/online/scripts/verify-worker.mjs",
     "cf:deploy": "pnpm --filter @thatswrite/playground cf:deploy",
     "prepare": "husky",
-    "lint:commits": "commitlint --strict --to HEAD",
+    "lint:commits": "node scripts/check-commit-history.mjs",
+    "lint:message": "commitlint --strict",
     "check": "pnpm lint:commits && pnpm typecheck && pnpm lint && pnpm format:check && node --check scripts/release-playground.mjs && node --check scripts/release-online.mjs && pnpm test && pnpm build && node apps/playground/scripts/verify-build.mjs && pnpm online:bundle"
   },
   "devDependencies": {
