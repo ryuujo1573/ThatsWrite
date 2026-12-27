@@ -96,9 +96,11 @@
     outline-offset: -2px;
   }
 
-  .tw-code-copy:hover {
-    background: var(--tw-surface-hover);
-    color: var(--tw-text-strong);
+  @media (hover: hover) {
+    .tw-code-copy:hover {
+      background: var(--tw-surface-hover);
+      color: var(--tw-text-strong);
+    }
   }
 
   .tw-code-copy:focus-visible {

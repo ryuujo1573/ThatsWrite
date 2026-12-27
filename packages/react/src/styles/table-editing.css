@@ -128,9 +128,14 @@
     white-space: pre-wrap;
   }
 
-  .tw-table-grid:has(.tw-table-edit) :is(th, td):hover {
-    background-color: var(--tw-surface-hover);
+  .tw-table-grid:has(.tw-table-edit) :is(th, td) {
     cursor: text;
+  }
+
+  @media (hover: hover) {
+    .tw-table-grid:has(.tw-table-edit) :is(th, td):hover:where(:not(.tw-table-active-cell)) {
+      background-color: var(--tw-surface-hover);
+    }
   }
 
   .tw-table-edit {
@@ -146,9 +151,11 @@
     cursor: pointer;
   }
 
-  .tw-table-edit:hover {
-    background-color: var(--tw-surface-hover);
-    color: var(--tw-text-strong);
+  @media (hover: hover) {
+    .tw-table-edit:hover {
+      background-color: var(--tw-surface-hover);
+      color: var(--tw-text-strong);
+    }
   }
 
   .tw-table-edit:focus-visible {

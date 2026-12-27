@@ -57,9 +57,11 @@
     cursor: pointer;
   }
 
-  .tw-math-edit:hover {
-    background: var(--tw-surface-hover);
-    color: var(--tw-text-strong);
+  @media (hover: hover) {
+    .tw-math-edit:hover {
+      background: var(--tw-surface-hover);
+      color: var(--tw-text-strong);
+    }
   }
 
   .tw-math-edit:focus-visible {

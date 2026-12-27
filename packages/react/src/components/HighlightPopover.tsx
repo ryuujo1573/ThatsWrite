@@ -1,9 +1,8 @@
 import { t, HIGHLIGHT_COLORS, type HighlightColor } from "@thatswrite/core";
 import { Eraser, Highlighter } from "lucide-react";
-import { useRef, useState } from "react";
 import { Button, Dialog, Popover } from "react-aria-components";
 import { useLocale } from "../hooks/use-locale.js";
-import { EditorDialogTrigger } from "./EditorDialogTrigger.js";
+import { EditorDialogTrigger, useEditorPopover } from "./EditorDialogTrigger.js";
 
 export interface HighlightPopoverProps {
   activeColor: HighlightColor | null;
@@ -32,25 +31,25 @@ export function HighlightPopover({
     gray: t("灰色"),
   };
 
-  const [isOpen, setIsOpen] = useState(false);
-  const returnFocus = useRef<HTMLElement | null>(null);
-  const scrollRef = useRef<HTMLElement>(null);
+  const { open, setOpen, triggerRef, scrollRef, returnFocus, restoreFocus } = useEditorPopover();
 
   const handleChoose = (color: HighlightColor | null) => {
     onSelectColor(color);
     returnFocus.current = editorTarget ?? null;
-    setIsOpen(false);
+    setOpen(false);
   };
 
   return (
     <EditorDialogTrigger
-      isOpen={isOpen}
+      isOpen={open}
       onOpenChange={(open) => {
         returnFocus.current = null;
-        setIsOpen(open);
+        setOpen(open);
       }}
     >
       <Button
+        ref={triggerRef}
+        aria-haspopup="dialog"
         aria-label={t("荧光笔高亮")}
         className="tw-toolbar-btn tw-toolbar-btn-hl"
         data-active={activeColor !== null ? "true" : "false"}
@@ -64,7 +63,7 @@ export function HighlightPopover({
         placement="bottom start"
         offset={8}
         scrollRef={scrollRef}
-        restoreFocus={returnFocus}
+        restoreFocus={restoreFocus}
       >
         <Dialog ref={scrollRef} className="tw-popover-dialog" aria-label={t("选择荧光笔颜色")}>
           <p className="tw-popover-title">{t("七色荧光笔")}</p>

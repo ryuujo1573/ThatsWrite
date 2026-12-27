@@ -1,4 +1,7 @@
+/// <reference types="node" />
 import { getCodeBlockLanguage, type ThatsWriteEditorInstance } from "@thatswrite/core";
+import { readFileSync } from "node:fs";
+import { URL as NodeURL } from "node:url";
 import { act, useState } from "react";
 import { hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -11,6 +14,7 @@ import {
   LinkImagePopover,
   mathBlockPlugin,
   outlinePlugin,
+  SuspendEditorPopovers,
   tableEditingPlugin,
   taskListPlugin,
   ThatsWriteEditor,
@@ -222,6 +226,161 @@ describe("Editor popovers in a host form", () => {
       expect(portal()).toBeNull();
     },
   );
+});
+
+describe("Toolbar popover ownership", () => {
+  const link = 'button[aria-label="插入链接"]';
+  const image = 'button[aria-label="插入图片"]';
+  const highlight = 'button[aria-label="荧光笔高亮"]';
+
+  function expectOnly(container: HTMLElement, selector: string) {
+    expect(document.querySelectorAll(".tw-popover-dialog")).toHaveLength(1);
+    const expanded = container.querySelectorAll('button[aria-expanded="true"]');
+    expect(expanded).toHaveLength(1);
+    expect(expanded[0]).toBe(container.querySelector(selector));
+  }
+
+  it("keeps the last programmatic trigger, including two presses in one batch", () => {
+    const { container } = mount(
+      <ThatsWriteEditor defaultValue="# Title" plugins={[outlinePlugin(), codeBlockPlugin()]} />,
+    );
+    act(() => {
+      container.querySelector<HTMLButtonElement>(tools)!.click();
+      container.querySelector<HTMLButtonElement>(outline)!.click();
+    });
+    expectOnly(container, outline);
+    expect(portal()!.classList.contains("tw-outline")).toBe(true);
+    click(tools, container);
+    expectOnly(container, tools);
+    expect(portal()!.classList.contains("tw-tools")).toBe(true);
+  });
+
+  it("does not reset a sibling toolbar when another editor opens its outline", () => {
+    const { container } = mount(
+      <>
+        <ThatsWriteEditor plugins={[codeBlockPlugin()]} />
+        <ThatsWriteEditor defaultValue="# Other" plugins={[outlinePlugin()]} />
+      </>,
+    );
+    click(tools, container);
+    const original = portal()!;
+    click(outline, container);
+    expect(original.isConnected).toBe(true);
+    expect(container.querySelector(tools)!.getAttribute("aria-expanded")).toBe("true");
+    expect(container.querySelector(outline)!.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("returns focus to the latest trigger on Escape before the old dialog restores focus", async () => {
+    const { container } = mount(
+      <ThatsWriteEditor defaultValue="# Title" plugins={[outlinePlugin(), codeBlockPlugin()]} />,
+    );
+    act(() => container.querySelector<HTMLButtonElement>(tools)!.focus());
+    click(tools, container);
+    act(() => portal()!.querySelector<HTMLInputElement>("input[name=language]")!.focus());
+    click(outline, container);
+    expectOnly(container, outline);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(portal()!.contains(document.activeElement)).toBe(true);
+    act(() => {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+    expect(portal()).toBeNull();
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    expect(document.activeElement).toBe(container.querySelector(outline));
+  });
+
+  it("keeps focus inside the replacement form when the previous frame runs", async () => {
+    const { container } = mount(
+      <ThatsWriteEditor defaultValue="# Title" plugins={[outlinePlugin()]} />,
+    );
+    click(outline, container);
+    act(() => portal()!.querySelector<HTMLInputElement>("input[type=search]")!.focus());
+    click(link, container);
+    expectOnly(container, link);
+    const url = portal()!.querySelector<HTMLInputElement>("input[type=url]")!;
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+    expect(document.activeElement).toBe(url);
+  });
+
+  it("keeps both drafts across picker switches, read-only progress and host suspension", () => {
+    const plugins = [taskListPlugin(), outlinePlugin(), highlightPlugin()];
+    const editor = (readOnly: boolean, suspended = false) => (
+      <SuspendEditorPopovers value={suspended}>
+        <ThatsWriteEditor
+          defaultValue={"# Title\n\n- [ ] A"}
+          plugins={plugins}
+          readOnly={readOnly}
+        />
+      </SuspendEditorPopovers>
+    );
+    const { container, rerender } = mount(editor(false));
+    click(link, container);
+    typeInPanel("input[type=url]", "/link");
+    typeInPanel("input[type=text]", "draft");
+    click(image, container);
+    expectOnly(container, image);
+    typeInPanel("input[type=url]", "/image.png");
+    click(highlight, container);
+    expectOnly(container, highlight);
+    click(tools, container);
+    expectOnly(container, tools);
+    rerender(editor(true));
+    expectOnly(container, tools);
+    expect(portal()!.textContent).toContain("0 / 1");
+    click(outline, container);
+    expectOnly(container, outline);
+    expect(portal()!.querySelector(".tw-outline-item .tw-toolbar-btn")).toBeNull();
+    rerender(editor(false, true));
+    click(link, container);
+    expect(portal()).toBeNull();
+    rerender(editor(false));
+    expect(portal()).toBeNull();
+    click(image, container);
+    expect(portal()!.querySelector<HTMLInputElement>("input[type=url]")!.value).toBe("/image.png");
+    click(link, container);
+    expectOnly(container, link);
+    expect(portal()!.querySelector<HTMLInputElement>("input[type=url]")!.value).toBe("/link");
+    expect(portal()!.querySelector<HTMLInputElement>("input[type=text]")!.value).toBe("draft");
+  });
+
+  it("marks the entire current row but exposes only its navigation button as current", () => {
+    mount(
+      <>
+        <style>{readFileSync(new NodeURL("../styles/tokens.css", import.meta.url), "utf8")}</style>
+        <style>
+          {readFileSync(new NodeURL("../styles/plugin-tools.css", import.meta.url), "utf8")}
+        </style>
+        <ThatsWriteEditor defaultValue={"# First\n\n## Second"} plugins={[outlinePlugin()]} />
+      </>,
+    );
+    click(outline);
+    const dialog = portal()!;
+    const current = dialog.querySelector<HTMLElement>(".tw-outline-item[data-current]")!;
+    expect(dialog.querySelectorAll("[data-current]")).toHaveLength(1);
+    expect(dialog.querySelectorAll("[aria-current]")).toHaveLength(1);
+    const rowStyle = getComputedStyle(current);
+    expect(rowStyle.backgroundColor).toBe(rowStyle.getPropertyValue("--tw-accent-soft"));
+    const navigate = current.querySelector<HTMLButtonElement>('button[aria-current="location"]')!;
+    expect(navigate.textContent).toContain("First");
+    const insert = current.querySelector<HTMLButtonElement>(
+      'button[aria-label="插入章节链接 #first"]',
+    )!;
+    expect(insert.hasAttribute("aria-current")).toBe(false);
+    for (const action of [navigate, insert]) {
+      act(() => action.focus());
+      expect(document.activeElement).toBe(action);
+    }
+    typeInPanel("input[type=search]", "Second");
+    expect(dialog.querySelector("[data-current], [aria-current]")).toBeNull();
+  });
 });
 
 describe("Popover scroll containers", () => {
@@ -655,6 +814,27 @@ describe("Plugin commands and controlled editors", () => {
 });
 
 describe("Markdown in the read-only view", () => {
+  it("keeps the TIP fill and rule green on a white surface with an explicit zero hue", () => {
+    const css = readFileSync(new NodeURL("../styles/callout.css", import.meta.url), "utf8");
+    const { container } = mount(
+      <>
+        <style>{css}</style>
+        <ThatsWriteView value={"> [!TIP]\n> Example"} plugins={[calloutPlugin()]} />
+      </>,
+    );
+    const tip = container.querySelector<HTMLElement>('aside[data-callout="TIP"]')!;
+    tip.style.setProperty("--tw-surface", "oklch(100% 0 0)");
+    // Resolve the logical border color through color for jsdom.
+    tip.style.color = "var(--tw-callout-rule)";
+    const style = getComputedStyle(tip);
+    for (const color of [style.backgroundColor, style.color]) {
+      const channels = color.match(/^oklab\(\S+ (\S+) (\S+)\)$/);
+      expect(channels, color).toBeTruthy();
+      const hue = (Math.atan2(Number(channels![2]), Number(channels![1])) * 180) / Math.PI;
+      expect(hue).toBeCloseTo(163, 1);
+    }
+  });
+
   it("retains inline formatting in a single quoted paragraph and skips nested or unknown headers", () => {
     const value = [
       "> [!warning]\r\n> **先备份** [说明](https://example.org) ==重要==",

@@ -136,9 +136,11 @@
       border-color 120ms ease;
   }
 
-  .tw-toolbar-btn:hover:not(:disabled) {
-    background-color: var(--tw-surface-hover);
-    color: var(--tw-text-strong);
+  @media (hover: hover) {
+    .tw-toolbar-btn:hover:not(:disabled, [data-active="true"], [aria-pressed="true"]) {
+      background-color: var(--tw-surface-hover);
+      color: var(--tw-text-strong);
+    }
   }
 
   .tw-toolbar-btn:focus-visible {
@@ -211,8 +213,10 @@
       border-color 120ms ease;
   }
 
-  .tw-heading-select:hover:not(:disabled) {
-    background-color: var(--tw-surface-hover);
+  @media (hover: hover) {
+    .tw-heading-select:hover:not(:disabled) {
+      background-color: var(--tw-surface-hover);
+    }
   }
 
   .tw-heading-select:focus-visible {
@@ -261,8 +265,10 @@
       box-shadow 120ms ease;
   }
 
-  .tw-mode-btn:hover {
-    color: var(--tw-text-strong);
+  @media (hover: hover) {
+    .tw-mode-btn:hover {
+      color: var(--tw-text-strong);
+    }
   }
 
   .tw-mode-btn:focus-visible {
@@ -342,8 +348,10 @@
     transition: background-color 120ms ease;
   }
 
-  .tw-mode-hint-dismiss:hover {
-    background-color: var(--tw-surface-hover);
+  @media (hover: hover) {
+    .tw-mode-hint-dismiss:hover {
+      background-color: var(--tw-surface-hover);
+    }
   }
 
   .tw-mode-hint-dismiss:focus-visible {
@@ -409,8 +417,10 @@
       border-color 120ms ease;
   }
 
-  .tw-hl-swatch-btn:hover {
-    background-color: var(--tw-surface-hover);
+  @media (hover: hover) {
+    .tw-hl-swatch-btn:hover {
+      background-color: var(--tw-surface-hover);
+    }
   }
 
   .tw-hl-swatch-btn[data-active="true"] {
@@ -472,9 +482,11 @@
       color 120ms ease;
   }
 
-  .tw-hl-clear-btn:hover {
-    background-color: var(--tw-surface-hover);
-    color: var(--tw-text-strong);
+  @media (hover: hover) {
+    .tw-hl-clear-btn:hover {
+      background-color: var(--tw-surface-hover);
+      color: var(--tw-text-strong);
+    }
   }
 
   /* ── Link / Image Popover Form ───────────────────────────────────────── */
@@ -550,8 +562,10 @@
     color: var(--tw-text-primary);
   }
 
-  .tw-btn-secondary:hover {
-    background-color: var(--tw-surface-hover);
+  @media (hover: hover) {
+    .tw-btn-secondary:hover {
+      background-color: var(--tw-surface-hover);
+    }
   }
 
   .tw-btn-primary {
@@ -560,8 +574,10 @@
     color: oklch(0.99 0.005 255);
   }
 
-  .tw-btn-primary:hover {
-    opacity: 0.92;
+  @media (hover: hover) {
+    .tw-btn-primary:hover {
+      opacity: 0.92;
+    }
   }
 }
 
@@ -852,9 +868,11 @@
       color 120ms ease;
   }
 
-  .tw-tree-edit-btn:hover {
-    background-color: var(--tw-surface-hover);
-    color: var(--tw-text-strong);
+  @media (hover: hover) {
+    .tw-tree-edit-btn:hover {
+      background-color: var(--tw-surface-hover);
+      color: var(--tw-text-strong);
+    }
   }
 
   .tw-tree-table {
@@ -869,8 +887,10 @@
     transition: background-color 100ms ease;
   }
 
-  .tw-tree-row:hover {
-    background-color: var(--tw-tree-row-hover);
+  @media (hover: hover) {
+    .tw-tree-row:hover {
+      background-color: var(--tw-tree-row-hover);
+    }
   }
 
   .tw-tree-row + .tw-tree-row td {

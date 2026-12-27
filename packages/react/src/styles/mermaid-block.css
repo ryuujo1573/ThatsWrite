@@ -77,9 +77,11 @@
     cursor: pointer;
   }
 
-  :is(.tw-mermaid-edit, .tw-mermaid-fit):hover {
-    background: var(--tw-surface-hover);
-    color: var(--tw-text-strong);
+  @media (hover: hover) {
+    :is(.tw-mermaid-edit, .tw-mermaid-fit):hover {
+      background: var(--tw-surface-hover);
+      color: var(--tw-text-strong);
+    }
   }
 
   :is(.tw-mermaid-edit, .tw-mermaid-fit):active {
