@@ -45,7 +45,10 @@ async function checkSession(sha) {
         session.user === null &&
         session.drive === null &&
         headers.includes("x-thatswrite-revision: " + sha) &&
-        headers.some((h) => h.startsWith("cache-control:") && h.includes("no-store"))
+        headers.some(
+          (h) =>
+            h.startsWith("cache-control:") && h.includes("no-store") && h.includes("no-transform"),
+        )
       )
         return;
     } catch {
@@ -77,6 +80,6 @@ await verifiedRelease("online", async ({ assets, sha, run, checkRevision, deploy
     "ThatsWrite Online " + sha + " (GitHub Actions " + run.id + ")",
   );
   await checkSession(sha);
-  await compareStaticFiles(site, join(assets, "site"), files);
+  await compareStaticFiles(site, join(assets, "site"), files, { browserHtml: true });
   console.log("Verified the online app, OIDC readiness and Worker revision at " + site);
 });

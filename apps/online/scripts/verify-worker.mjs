@@ -175,6 +175,7 @@ try {
   const state = await call("/api/session");
   assert.equal(state.headers.get("X-ThatsWrite-Revision"), config.vars.BUILD_SHA);
   assert.match(state.headers.get("Cache-Control"), /no-store/);
+  assert.match(state.headers.get("Cache-Control"), /no-transform/);
   const session = await state.json();
   assert.equal(session.login, "oidc");
   assert.equal(session.user, null);
