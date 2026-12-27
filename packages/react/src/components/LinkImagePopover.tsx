@@ -3,7 +3,7 @@ import { Image, Link2 } from "lucide-react";
 import { type FormEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button, Dialog, Popover } from "react-aria-components";
 import { useLocale } from "../hooks/use-locale.js";
-import { EditorDialogTrigger } from "./EditorDialogTrigger.js";
+import { EditorDialogTrigger, useEditorPopover } from "./EditorDialogTrigger.js";
 
 export interface LinkImageSubmitPayload {
   url: string;
@@ -68,9 +68,7 @@ export function LinkImagePopover({
   onSubmit,
 }: LinkImagePopoverProps) {
   useLocale();
-  const [isOpen, setIsOpen] = useState(false);
-  const returnFocus = useRef<HTMLElement | null>(null);
-  const scrollRef = useRef<HTMLElement>(null);
+  const { open, setOpen, triggerRef, scrollRef, returnFocus, restoreFocus } = useEditorPopover();
   const urlRef = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState("");
   const [label, setLabel] = useState("");
@@ -90,10 +88,8 @@ export function LinkImagePopover({
 
   const handleOpenChange = (open: boolean) => {
     returnFocus.current = null;
-    setIsOpen(open);
-    if (!open) {
-      setError(null);
-    }
+    setOpen(open);
+    setError(null);
   };
 
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -126,12 +122,14 @@ export function LinkImagePopover({
     setUrl("");
     setLabel("");
     setError(null);
-    setIsOpen(false);
+    setOpen(false);
   };
 
   return (
-    <EditorDialogTrigger isOpen={isOpen} onOpenChange={handleOpenChange}>
+    <EditorDialogTrigger isOpen={open} onOpenChange={handleOpenChange}>
       <Button
+        ref={triggerRef}
+        aria-haspopup="dialog"
         aria-label={title}
         className="tw-toolbar-btn"
         data-active={active ? "true" : "false"}
@@ -144,7 +142,7 @@ export function LinkImagePopover({
         placement="bottom start"
         offset={8}
         scrollRef={scrollRef}
-        restoreFocus={returnFocus}
+        restoreFocus={restoreFocus}
       >
         <Dialog ref={scrollRef} className="tw-popover-dialog" aria-label={title}>
           <p className="tw-popover-title">{title}</p>

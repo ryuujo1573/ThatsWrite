@@ -21,10 +21,10 @@ import {
   type ThatsWritePlugin,
 } from "@thatswrite/core";
 import { CircleCheck, CircleDashed, Network, Plus, Sigma, Table2 } from "lucide-react";
-import { type FormEvent, useId, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, useId, useLayoutEffect, useState } from "react";
 import { Button, Dialog, Popover } from "react-aria-components";
 import { useLocale } from "../hooks/use-locale.js";
-import { EditorDialogTrigger } from "./EditorDialogTrigger.js";
+import { EditorDialogTrigger, useEditorPopover } from "./EditorDialogTrigger.js";
 import { PopoverError } from "./LinkImagePopover.js";
 
 type EditorView = ThatsWriteEditorInstance["view"];
@@ -40,9 +40,7 @@ const kinds = Object.keys(CALLOUT_LABELS) as CalloutKind[];
 
 export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
   useLocale();
-  const [open, setOpen] = useState(false);
-  const returnFocus = useRef<HTMLElement | null>(null);
-  const scrollRef = useRef<HTMLElement>(null);
+  const { open, setOpen, triggerRef, scrollRef, returnFocus, restoreFocus } = useEditorPopover();
   const languageId = useId();
   const errorId = useId();
   const [error, setError] = useState<{
@@ -156,6 +154,8 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
       }}
     >
       <Button
+        ref={triggerRef}
+        aria-haspopup="dialog"
         className="tw-toolbar-btn tw-tools-trigger"
         aria-label={readOnly && tasks ? t("任务进度（只读）") : t("插件工具")}
         isDisabled={!available}
@@ -172,7 +172,7 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
         placement="bottom end"
         offset={8}
         scrollRef={scrollRef}
-        restoreFocus={returnFocus}
+        restoreFocus={restoreFocus}
       >
         <Dialog
           ref={scrollRef}

@@ -1,8 +1,20 @@
 # ThatsWrite
 
-[在线工作台](https://thatswrite.zako.tv/) · [空白草稿](https://thatswrite.zako.tv/?doc=blank) · [版本下载](https://github.com/ryuujo1573/ThatsWrite/releases) · [构建状态](https://github.com/ryuujo1573/ThatsWrite/actions/workflows/ci.yml) · [BSD-3-Clause](LICENSE)
+[在线文档](https://write.zako.tv/) · [本地工作台](https://thatswrite.zako.tv/) · [空白草稿](https://thatswrite.zako.tv/?doc=blank) · [版本下载](https://github.com/ryuujo1573/ThatsWrite/releases) · [构建状态](https://github.com/ryuujo1573/ThatsWrite/actions/workflows/ci.yml) · [BSD-3-Clause](LICENSE)
 
 ThatsWrite 是一款基于 CodeMirror 6、Lezer 和 React 19 的 Markdown 编辑器。纯编辑、实时预览和源代码共用一份 Markdown 文档。切换模式、开关插件时，正文、选区和撤销记录都留在原来的编辑器实例中。
+
+## 和伙伴一起写
+
+在[在线文档](https://write.zako.tv/)用 Zako 账号登录，选择「协作指南」。从右上角的「分享」邀请伙伴，给他评论或编辑权限。选中一句话就能发起讨论，双方可以同时改稿、看到彼此的选区，并且分别撤销自己的编辑。
+
+![海岸声音采集计划中的协作者光标、行内选区、评论回复和录音排期表](docs/images/online-review.png)
+
+每个免费账号有 **100 MB** 空间，包含素材、版本、评论、密文和回收站。普通文档由服务器处理正文。需要保密时，请从文档库另建仅供本人使用的高密文档，在设备上加密标题、正文和附件，并单独保存恢复码。
+
+- [使用、限额与设计取舍](docs/online/README.md) · [分享权限](docs/online/access.md) · [断线与冲突](docs/online/collaboration.md) · [高密文档](docs/online/vault.md)
+- 「备份文档库」生成 ZIP。配置 [Google Drive](docs/online/google-drive.md) 后还可授权选择自己的 Markdown，或把官方库迁出为私有副本。未连接 Google 时可通过系统文件选择器打开本机或云盘目录中的文件。
+- 本地工作台与云端文档库分开。工作台的草稿不会自动上传。在本机试用协作功能可执行 `pnpm online`，从两个独立的浏览器配置访问 [localhost:8789](http://localhost:8789/)，选择不同测试账号。
 
 ![ThatsWrite 工作台中的星空摄影手记、参数表、提示块和插件库](docs/images/workbench.png)
 
@@ -134,6 +146,7 @@ export function Document() {
 | `packages/core` | `@thatswrite/core` 编辑器内核、解析器、插件和命令 |
 | `packages/react` | `@thatswrite/react` 编辑器、只读视图、React Aria 工具栏和亮暗主题 |
 | `apps/playground` | Vite、Tailwind CSS 和 daisyUI 工作台 |
+| `apps/online` | 登录、文档库、实时协作、个人高密文档和 Google Drive |
 
 使用 Node.js 24 和仓库指定的 pnpm 12.23.0。在根目录运行 `pnpm install --frozen-lockfile` 和 `pnpm dev`，打开 Vite 输出的本地地址，默认端口为 5179。完整检查可按以下顺序运行。
 
@@ -144,11 +157,12 @@ pnpm lint
 pnpm format:check
 pnpm build
 node apps/playground/scripts/verify-build.mjs
+pnpm online:bundle
 ```
 
 ## 构建与发布
 
-[GitHub Actions](.github/workflows/ci.yml) 在拉取请求、`main` 推送和 `v*` 标签上执行检查。通过后，非拉取请求的构建会保留以提交 SHA 命名的工作台静态文件和两个可安装的库包。工作台附有项目许可证与打包依赖声明。
+[GitHub Actions](.github/workflows/ci.yml) 在拉取请求、`main` 推送和 `v*` 标签上执行检查。非拉取请求的构建会保留以提交 SHA 命名的工作台、在线版和两个可安装的库包。两个站点各自附带项目许可证与依赖声明。在线版使用独立的 [Worker、身份服务和发布流程](docs/online/deployment.md)。
 
 工作台通过 Cloudflare Workers Static Assets 提供服务。`pnpm cf:dev` 可在构建后本地预览。仓库维护者使用已授权的 `gh` 和 Wrangler、本机的 `curl` 及 Node.js 24.4 以上版本进行正式发布。
 

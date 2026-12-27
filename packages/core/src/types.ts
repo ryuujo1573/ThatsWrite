@@ -96,6 +96,10 @@ export interface FormatStateHookContext {
 
 export interface ThatsWritePlugin {
   name: string;
+  /** Replace the local undo stack, e.g. when replaying only this peer's CRDT edits.
+   * The editor routes shortcuts and native history events to these commands.
+   * The first provider replaces CM history until it is removed. */
+  history?: { undo(view: EditorView): boolean; redo(view: EditorView): boolean };
   markdownExtensions?: MarkdownConfig[];
   /** Veto automatic image requests in the editor and read-only view. URL safety checks still apply. */
   allowImagePreview?: (src: string) => boolean;
@@ -136,7 +140,8 @@ export interface ThatsWriteEditorInstance {
   setValue(markdown: string, options?: { resetHistory?: boolean }): void;
   getMode(): EditorMode;
   setMode(mode: EditorMode): void;
-  /** Replace opt-in extensions in place. Keeps the document, selection and undo history. */
+  /** Keeps the document, selection and history when the history provider stays the same.
+   * Removing a custom provider starts a fresh local undo stack. */
   setPlugins(plugins: readonly ThatsWritePlugin[]): void;
   setReadOnly(readOnly: boolean): void;
   /** Replace host-provided labels in place. Omitted fields revert to defaults. */

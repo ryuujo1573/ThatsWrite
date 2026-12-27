@@ -1,6 +1,6 @@
 import { isolateHistory } from "@codemirror/commands";
 import { syntaxTree, syntaxTreeAvailable } from "@codemirror/language";
-import { EditorState, type Extension, type Transaction } from "@codemirror/state";
+import { EditorState, type Extension, Transaction } from "@codemirror/state";
 import { type EditorView, ViewPlugin } from "@codemirror/view";
 import { IterMode, type Tree } from "@lezer/common";
 import {
@@ -149,7 +149,7 @@ export function createPureEditExtension(plugins: readonly ThatsWritePlugin[] = [
   });
 
   const filter = EditorState.transactionFilter.of((tr: Transaction) => {
-    if (!tr.docChanged) return tr;
+    if (!tr.docChanged || tr.annotation(Transaction.remote)) return tr;
     if (tr.startState.field(editorModeField) !== "pure") return tr;
     if (tr.annotation(formatCommandAnnotation) || tr.annotation(externalValueAnnotation)) {
       return tr;

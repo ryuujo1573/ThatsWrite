@@ -1,0 +1,37 @@
+{
+  "name": "@thatswrite/online",
+  "version": "0.1.0",
+  "private": true,
+  "license": "BSD-3-Clause",
+  "type": "module",
+  "scripts": {
+    "dev": "vite build && wrangler dev --local --ip 127.0.0.1 --port 8789 --config wrangler.local.jsonc",
+    "build": "tsc -p tsconfig.json && vite build",
+    "typecheck": "tsc -p tsconfig.json",
+    "preview": "wrangler dev --local --ip 127.0.0.1 --port 8789 --config wrangler.local.jsonc"
+  },
+  "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "@thatswrite/core": "workspace:*",
+    "@thatswrite/react": "workspace:*",
+    "client-zip": "2.6.0",
+    "lib0": "0.2.121",
+    "lucide-react": "^1.96.0",
+    "oauth4webapi": "3.8.9",
+    "react": "^19.3.1",
+    "react-aria-components": "^1.23.0",
+    "react-dom": "^19.3.1",
+    "y-codemirror.next": "0.3.6",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@vitejs/plugin-react": "^6.4.0",
+    "miniflare": "5.20261217.1",
+    "vite": "^8.4.6",
+    "wrangler": "^4.177.0"
+  }
+}

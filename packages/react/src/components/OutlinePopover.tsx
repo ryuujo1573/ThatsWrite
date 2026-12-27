@@ -7,10 +7,10 @@ import {
   type ThatsWriteEditorInstance,
 } from "@thatswrite/core";
 import { Link2, ListTree, Search } from "lucide-react";
-import { Fragment, useId, useRef, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { Button, Dialog, Popover } from "react-aria-components";
 import { useLocale } from "../hooks/use-locale.js";
-import { EditorDialogTrigger } from "./EditorDialogTrigger.js";
+import { EditorDialogTrigger, useEditorPopover } from "./EditorDialogTrigger.js";
 import { PopoverError } from "./LinkImagePopover.js";
 
 type OutlineSource =
@@ -22,12 +22,10 @@ type OutlineSource =
 
 export function OutlinePopover(props: OutlineSource) {
   useLocale();
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, triggerRef, scrollRef, returnFocus, restoreFocus } = useEditorPopover();
   const [query, setQuery] = useState("");
   const [failedSlug, setFailedSlug] = useState<string | null>(null);
   const errorId = useId();
-  const returnFocus = useRef<HTMLElement | null>(null);
-  const scrollRef = useRef<HTMLElement>(null);
   const view = "view" in props ? props.view : null;
   const items = "headings" in props ? props.headings : open && view ? getEditorHeadings(view) : [];
   const needle = query.trim().toLowerCase();
@@ -63,6 +61,8 @@ export function OutlinePopover(props: OutlineSource) {
       }}
     >
       <Button
+        ref={triggerRef}
+        aria-haspopup="dialog"
         aria-label={t("文档大纲")}
         className="tw-toolbar-btn tw-outline-trigger"
         isDisabled={"view" in props && !view}
@@ -75,7 +75,7 @@ export function OutlinePopover(props: OutlineSource) {
         placement="bottom start"
         offset={8}
         scrollRef={scrollRef}
-        restoreFocus={returnFocus}
+        restoreFocus={restoreFocus}
       >
         <Dialog ref={scrollRef} className="tw-popover-dialog tw-outline" aria-label={t("文档大纲")}>
           <div className="tw-tool-heading">
@@ -106,7 +106,11 @@ export function OutlinePopover(props: OutlineSource) {
           <nav className="tw-outline-list" aria-label={t("章节导航")}>
             {matches.map((item) => (
               <Fragment key={item.slug}>
-                <div className="tw-outline-item" data-level={needle ? 1 : item.level}>
+                <div
+                  className="tw-outline-item"
+                  data-level={needle ? 1 : item.level}
+                  data-current={item === current || undefined}
+                >
                   <button
                     type="button"
                     className="tw-tool-option"

@@ -18,8 +18,10 @@
   :is(.tw-callout, .tw-callout-line, .tw-callout-options .tw-tool-option)[data-callout] {
     --tw-callout-ink: var(--tw-accent-text);
     --tw-callout-symbol: "i";
-    --tw-callout-fill: color-mix(in oklch, var(--tw-callout-ink) 7%, var(--tw-surface));
-    --tw-callout-rule: color-mix(in oklch, var(--tw-callout-ink) 72%, var(--tw-surface));
+    /* A neutral surface may have an explicit 0deg hue. Mix Cartesian
+       channels so it lightens the ink without rotating green toward red. */
+    --tw-callout-fill: color-mix(in oklab, var(--tw-callout-ink) 7%, var(--tw-surface));
+    --tw-callout-rule: color-mix(in oklab, var(--tw-callout-ink) 72%, var(--tw-surface));
   }
 
   :is(.tw-callout, .tw-callout-line)[data-callout] {
@@ -79,8 +81,9 @@
     place-items: center;
     inline-size: var(--tw-space-4);
     block-size: var(--tw-space-4);
+    box-sizing: border-box;
+    border: 1px solid currentColor;
     border-radius: 50%;
-    box-shadow: inset 0 0 0 1px currentColor;
     font-size: var(--tw-font-size-xs);
     line-height: 1;
     font-weight: 750;

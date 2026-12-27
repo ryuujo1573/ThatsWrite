@@ -80,8 +80,10 @@
     cursor: default;
   }
 
-  .tw-markdown-lint button:enabled:hover {
-    background: var(--tw-surface-hover);
+  @media (hover: hover) {
+    .tw-markdown-lint button:enabled:hover {
+      background: var(--tw-surface-hover);
+    }
   }
 
   .tw-markdown-lint pre:focus-visible,

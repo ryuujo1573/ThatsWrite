@@ -1,0 +1,51 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "thatswrite-online",
+  "main": "src/server/worker.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "ratelimits": [
+    {
+      "name": "SIGN_IN_LIMIT",
+      "namespace_id": "17423521",
+      "simple": { "limit": 90, "period": 60 }
+    },
+    {
+      "name": "MUTATION_LIMIT",
+      "namespace_id": "17423522",
+      "simple": { "limit": 180, "period": 60 }
+    }
+  ],
+  "routes": [{ "pattern": "write.zako.tv", "custom_domain": true }],
+  "vars": {
+    "ORIGIN": "https://write.zako.tv",
+    "OIDC_ISSUER": "https://hydra.zako.tv/"
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "LIBRARY",
+        "class_name": "Library"
+      },
+      {
+        "name": "IDENTITY",
+        "class_name": "Identity"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["Identity", "Library"]
+    }
+  ],
+  "observability": {
+    "enabled": false
+  }
+}

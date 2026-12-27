@@ -41,6 +41,7 @@ import {
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Toolbar as AriaToolbar } from "react-aria-components";
 import { useLocale } from "../hooks/use-locale.js";
+import { ToolbarPopoverGroup } from "./EditorDialogTrigger.js";
 import { HighlightPopover } from "./HighlightPopover.js";
 import { LinkImagePopover } from "./LinkImagePopover.js";
 import { ModeSwitcher } from "./ModeSwitcher.js";
@@ -171,7 +172,15 @@ function FormatStrip({ children }: { children: ReactNode }) {
 /**
  * Arrow keys navigate the toolbar. Tab leaves it in a single step.
  */
-export function Toolbar({
+export function Toolbar(props: ToolbarProps) {
+  return (
+    <ToolbarPopoverGroup>
+      <ToolbarContent {...props} />
+    </ToolbarPopoverGroup>
+  );
+}
+
+function ToolbarContent({
   editorView,
   plugins,
   formatState,
