@@ -21,4 +21,6 @@ feat(core)!: remove the legacy mode option
 
 1. 从最新的 `main` 创建工作分支。编辑时遵守 [AGENTS.md](AGENTS.md) 中的 Markdown 状态和样式约束，为行为变化补充回归测试。
 2. 运行 `pnpm format` 并检查差异。提交后运行 `pnpm check`，校验完整提交历史、类型、lint、格式、发布脚本语法、测试、构建和包入口。单独检查历史可运行 `pnpm lint:commits`。
-3. 推送工作分支并创建 PR。等待 GitHub Actions 的 `verify` 通过。合并时保留合规标题，尤其注意 squash 后的最终消息。
+3. 推送工作分支并创建 PR。等待 GitHub Actions 的 `verify` 通过。CI 会额外检查带 `(#编号)` 的 squash 标题。GitHub 上临时填写的正文在 PR 检查时不可见。合并前将准备提交的完整消息保存到临时文件，以 `pnpm lint:message < /tmp/squash-message.txt` 检查并原样提交。正文每行不超过 100 个字符。
+
+PR #2 已发布的合并说明有一行超长。历史检查仅对该提交的完整 SHA 在句间换行后检查，保留公开历史。其他提交、消息预检和本地钩子都按原文执行。
