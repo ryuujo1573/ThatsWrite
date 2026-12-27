@@ -1,0 +1,313 @@
+.od-share {
+  container: sharing / inline-size;
+  min-inline-size: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--od-text);
+  overflow-wrap: anywhere;
+}
+
+.od-share *,
+.od-share fieldset {
+  box-sizing: border-box;
+  min-inline-size: 0;
+}
+
+.od-share fieldset,
+.od-share ul,
+.od-share p {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.od-share fieldset,
+.od-share-panel:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.od-share fieldset {
+  padding-block-start: 12px;
+}
+
+.od-share svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  stroke-width: 1.75;
+}
+
+.od-share strong {
+  font-weight: 600;
+}
+
+.od-share small,
+.od-share-id,
+.od-share-head {
+  font-size: 13px;
+  color: var(--od-muted);
+}
+
+.od-share .od-input,
+.od-share .od-btn,
+.od-share .od-icon,
+.od-share-nav button {
+  min-height: max(40px, var(--od-press));
+  max-inline-size: 100%;
+  font-size: 14px;
+}
+
+.od-share .od-btn,
+.od-share-head span,
+.od-share-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.od-share .od-icon {
+  min-width: 40px;
+}
+
+.od-share .od-input {
+  width: 100%;
+}
+
+.od-share textarea.od-input {
+  height: auto;
+  min-height: 84px;
+  padding: 8px 12px;
+  resize: vertical;
+}
+
+.od-share .od-input[readonly] {
+  color: var(--od-muted);
+  background: var(--od-subtle);
+}
+
+.od-share .od-input[aria-invalid="true"] {
+  border-color: var(--od-danger);
+}
+
+.od-share-stack,
+.od-share-secret,
+.od-share-confirm {
+  display: grid;
+  gap: 8px;
+}
+
+.od-share-head,
+.od-share-setting,
+.od-share-actions,
+.od-share-copy {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.od-share-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.od-share-select {
+  position: relative;
+  display: grid;
+  align-items: center;
+  max-inline-size: 100%;
+}
+
+.od-share-select select.od-input {
+  appearance: none;
+  padding-inline-end: 36px;
+}
+
+@media (pointer: fine) and (min-width: 600px) {
+  .od-share-setting select.od-input {
+    min-height: var(--od-press);
+    padding-block: 4px;
+  }
+  .od-share fieldset,
+  .od-share-panel:not([hidden]) {
+    gap: 12px;
+  }
+}
+
+.od-share-select > svg {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 12px;
+  margin-block: auto;
+  color: var(--od-muted);
+  pointer-events: none;
+}
+
+@media (forced-colors: active) {
+  .od-share-select select.od-input {
+    appearance: auto;
+    padding-inline-end: 8px;
+  }
+
+  .od-share-select > svg {
+    display: none;
+  }
+}
+
+@media (any-pointer: coarse) {
+  .od-share .od-input {
+    font-size: 16px;
+  }
+}
+
+.od-share-copy .od-btn {
+  flex: none;
+}
+
+.od-share-nav {
+  display: flex;
+  border-bottom: 1px solid var(--od-border);
+}
+
+.od-share-nav button {
+  flex: 1;
+  padding: 8px 4px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  font: inherit;
+  color: var(--od-muted);
+  cursor: pointer;
+  transition: none;
+}
+
+.od-share-nav button[aria-selected="true"] {
+  border-bottom-color: var(--od-accent);
+  color: var(--od-accent);
+  font-weight: 600;
+}
+
+.od-share-nav button:active {
+  background: var(--od-tint);
+}
+
+@media (hover: hover) {
+  .od-share-nav button:enabled:hover {
+    color: var(--od-accent);
+    background: var(--od-subtle);
+  }
+}
+
+.od-share :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--od-accent);
+  outline-offset: 2px;
+}
+
+.od-share :is(button, input, select, textarea):disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.od-share :is(button, input, select, textarea):disabled:not(fieldset[disabled] *) {
+  cursor: not-allowed;
+}
+
+.od-share .od-btn.od-primary:disabled {
+  opacity: 1;
+  color: var(--od-muted);
+  background: var(--od-subtle);
+  border-color: var(--od-border);
+}
+
+.od-share ul {
+  list-style: none;
+}
+
+.od-share li {
+  display: grid;
+  gap: 8px;
+  padding-block: 12px;
+  border-top: 1px solid var(--od-border);
+  justify-items: start;
+}
+
+.od-share .od-share-id {
+  user-select: all;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.od-share p {
+  white-space: pre-wrap;
+}
+
+.od-share-check {
+  min-height: 40px;
+  border-top: 1px solid var(--od-border);
+}
+
+.od-share-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--od-accent);
+}
+
+.od-share-secret,
+.od-share-confirm {
+  width: 100%;
+  padding: 12px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.od-share-secret {
+  color: var(--od-accent);
+  background: var(--od-tint);
+}
+
+.od-share-confirm {
+  background: var(--od-subtle);
+}
+
+.od-share .od-share-danger {
+  color: var(--od-danger);
+}
+
+.od-share-notice {
+  color: var(--od-accent);
+}
+
+@container sharing (min-width: 420px) {
+  .od-share li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 16px;
+  }
+
+  .od-share li > :not(.od-share-actions, button) {
+    grid-column: 1;
+  }
+
+  .od-share li > :is(.od-share-actions, button) {
+    grid-column: 2;
+    grid-row: 1;
+    max-width: 240px;
+  }
+
+  .od-share li > .od-share-confirm {
+    grid-column: 1 / -1;
+  }
+}
+
+@container sharing (max-width: 340px) {
+  .od-share-actions > :is(.od-share-select, .od-btn) {
+    flex: 1 1 auto;
+  }
+
+  .od-share-setting .od-share-select {
+    max-width: 52%;
+  }
+}
