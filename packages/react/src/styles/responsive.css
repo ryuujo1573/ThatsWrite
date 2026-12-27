@@ -33,9 +33,20 @@
   }
 
   .tw-toolbar-controls {
+    --tw-page-end: left;
+    --tw-page-start: right;
     position: relative;
     scroll-padding-inline: var(--tw-space-2);
     overscroll-behavior-y: auto;
+  }
+
+  .tw-toolbar-controls:dir(rtl) {
+    --tw-page-end: right;
+    --tw-page-start: left;
+  }
+
+  .tw-toolbar-scroll:dir(rtl) svg {
+    transform: scaleX(-1);
   }
 
   /* A partial glyph is not a useful touch target. Keyboard focus always
@@ -47,10 +58,14 @@
   }
 
   .tw-toolbar-controls[data-overflow-end="true"]:not(:focus-within) {
-    mask-image: linear-gradient(to left, transparent, currentColor var(--tw-space-3));
+    mask-image: linear-gradient(to var(--tw-page-end), transparent, currentColor var(--tw-space-3));
   }
   .tw-toolbar-controls[data-overflow-start="true"]:not(:focus-within) {
-    mask-image: linear-gradient(to right, transparent, currentColor var(--tw-space-3));
+    mask-image: linear-gradient(
+      to var(--tw-page-start),
+      transparent,
+      currentColor var(--tw-space-3)
+    );
   }
   .tw-toolbar-controls[data-overflow-start="true"][data-overflow-end="true"]:not(:focus-within) {
     mask-image: linear-gradient(

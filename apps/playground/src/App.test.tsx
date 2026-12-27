@@ -1,7 +1,10 @@
+import "fake-indexeddb/auto";
+import { IDBFactory } from "fake-indexeddb";
 import { act, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App.js";
+import { loadWorkspace } from "./document-session.js";
 import { DUAL_SECONDARY_DOC, SAMPLE_DOCS } from "./sample-docs.js";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -46,6 +49,7 @@ beforeEach(() => {
     return media;
   });
   localStorage.clear();
+  sessionStorage.clear();
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -247,7 +251,7 @@ describe("Plugin workbench", () => {
     click(".tw-task-checkbox:not(:checked)");
     click(".pg-plugins");
     const dialog = () => document.querySelector<HTMLElement>(".pg-sheet-content")!;
-    expect(dialog().querySelectorAll(".library-item")).toHaveLength(11);
+    expect(dialog().querySelectorAll(".library-item")).toHaveLength(16);
     expect(host.querySelector(".pg-main .plugin-library")).toBeNull();
     act(() =>
       dialog().querySelector<HTMLButtonElement>('button[aria-label="收起插件库"]')!.click(),
@@ -324,6 +328,42 @@ describe("Plugin workbench", () => {
     expect(raw()).toBe("> [!NOTE]\n> ");
   });
 
+  it("installs Mermaid on demand, inserts a diagram and keeps its history when disabled", () => {
+    load("blank");
+    toggleRaw();
+    const original = content();
+    const insert = () =>
+      document.querySelector<HTMLButtonElement>('button[aria-label="插入 Mermaid 图表"]');
+    showLibrary();
+    expect(host.querySelector('input[aria-label="切换Mermaid 图表插件"]')).toBeNull();
+    click('.library-item[data-plugin="mermaid-block"] .library-add');
+    click(".tw-tools-trigger");
+    act(() => insert()!.click());
+    const source = "```mermaid\nflowchart LR\n  A[开始] --> B[完成]\n```\n";
+    expect(raw()).toBe(source);
+    click('button[aria-label="分屏对比"]');
+    expect(host.querySelector(".tw-view .tw-mermaid-block")).toBeTruthy();
+    showLibrary();
+    click('input[aria-label="切换Mermaid 图表插件"]');
+    expect(host.querySelector(".tw-mermaid-block")).toBeNull();
+    expect(raw()).toBe(source);
+    expect(content()).toBe(original);
+    act(() => {
+      original.focus();
+      original.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "z",
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    expect(raw()).toBe("");
+    click(".tw-tools-trigger");
+    expect(insert()).toBeNull();
+  });
+
   it("keeps changes and real undo/redo in the same editor through layout and plugin switches", () => {
     load();
     toggleRaw();
@@ -333,7 +373,7 @@ describe("Plugin workbench", () => {
     const changed = main.replace("- [ ]", "- [x]");
     expect(raw()).toBe(changed);
     showLibrary();
-    expect(host.querySelectorAll(".library-item input:checked")).toHaveLength(10);
+    expect(host.querySelectorAll(".library-item input:checked")).toHaveLength(11);
     click('.library-footer button[title="关闭全部插件"]');
     expect(
       host.querySelector(
@@ -386,7 +426,7 @@ describe("Plugin workbench", () => {
     expect(host.querySelectorAll('.cm-content[contenteditable="false"]')).toHaveLength(2);
     expect(
       host.querySelector(
-        ".pg-caption button, .tw-task-checkbox:enabled, .tw-table-edit, .tw-math-edit, .tw-tree-edit-btn",
+        ".pg-caption button, .tw-task-checkbox:enabled, .tw-table-edit, .tw-math-edit, .tw-mermaid-edit, .tw-tree-edit-btn",
       ),
     ).toBeNull();
     choose("guide");
@@ -405,7 +445,7 @@ describe("Plugin workbench", () => {
     expect(source).toBe(SAMPLE_DOCS.find((doc) => doc.id === "guide")!.content);
     showLibrary();
     click('input[aria-label="切换段落专注插件"]');
-    expect(host.querySelectorAll(".library-item input:checked")).toHaveLength(11);
+    expect(host.querySelectorAll(".library-item input:checked")).toHaveLength(12);
     act(() => content().focus());
     await vi.waitFor(() => expect(host.querySelector(".tw-focus-line")).toBeTruthy());
     // The guide's tree is below the virtualized CM viewport. The read-only
@@ -418,5 +458,146 @@ describe("Plugin workbench", () => {
     click('button[aria-label="切换到暗色主题"]');
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(raw()).toBe(source);
+  });
+});
+
+describe("Local file workbench", () => {
+  it("accepts a file launch, blocks remote images and saves the active snapshot without remounting", async () => {
+    const initial = "- [ ] 开始\n\n![远程](https://image.invalid/private.png)\n";
+    let disk = initial;
+    let staged = "";
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const handle = {
+      kind: "file",
+      name: "local.md",
+      getFile: async () => new File([disk], "local.md"),
+      createWritable: vi.fn(async () => ({
+        write: async (text: string) => {
+          staged = text;
+          await pending;
+        },
+        close: async () => {
+          disk = staged;
+        },
+      })),
+    };
+    let launch!: (args: { files: unknown[] }) => void;
+    vi.stubGlobal("launchQueue", {
+      setConsumer: (fn: typeof launch) => {
+        launch = fn;
+      },
+    });
+    load("blank");
+    await act(async () => launch({ files: [handle] }));
+    toggleRaw();
+    const editor = content();
+    expect(raw()).toBe(initial);
+    click('button[aria-label="分屏对比"]');
+    expect(host.querySelector('img[src*="image.invalid"]')).toBeNull();
+    click(".pg-primary .tw-task-checkbox");
+    await act(async () => {
+      editor.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true }),
+      );
+    });
+    expect(staged).toBe(initial.replace("[ ]", "[x]"));
+    click(".pg-primary .tw-task-checkbox");
+    await act(async () => finish());
+    expect(disk).toBe(staged);
+    expect(raw()).toBe(initial);
+    expect(document.title).toContain("• local.md");
+    expect(content()).toBe(editor);
+    const warn = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(warn);
+    expect(warn.defaultPrevented).toBe(true);
+    click('button[aria-label="切换只读模式"]');
+    expect(host.querySelector(".pg-save")).toBeNull();
+    await act(async () => {
+      editor.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true }),
+      );
+    });
+    expect(handle.createWritable).toHaveBeenCalledOnce();
+  });
+
+  it("restores unsaved Markdown and the recent file menu after a fresh mount", async () => {
+    vi.stubGlobal("indexedDB", new IDBFactory());
+    history.replaceState({}, "", "/?doc=blank");
+    const mount = async () => {
+      const startup = await loadWorkspace();
+      act(() =>
+        root.render(
+          <StrictMode>
+            <App startup={startup} />
+          </StrictMode>,
+        ),
+      );
+      return startup.recovery!;
+    };
+    const recovery = await mount();
+    const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const file = new File(["# 计划\n\n- [ ] 审阅"], "计划.md");
+    Object.defineProperty(input, "files", { value: [file] });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      await vi.waitFor(async () => expect(await recovery.store.recents()).toHaveLength(1));
+    });
+    toggleRaw();
+    expect(raw()).toBe("# 计划\n\n- [ ] 审阅");
+    click(".pg-primary .tw-task-checkbox");
+    await act(async () => {
+      await vi.waitFor(() => expect(recovery.status).toBe("ready"));
+    });
+    expect(raw()).toBe("# 计划\n\n- [x] 审阅");
+    expect(host.querySelector(".pg-backup")?.textContent).toBe("草稿已备份");
+    const tab = history.state.thatsWriteTab;
+    history.pushState({ section: 1 }, "", "#review");
+    act(() => {
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(history.state).toEqual({ section: 1, thatsWriteTab: tab });
+    expect(location.hash).toBe("#review");
+    const warn = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(warn);
+    expect(warn.defaultPrevented).toBe(false);
+
+    act(() => root.unmount());
+    root = createRoot(host);
+    await mount();
+    toggleRaw();
+    expect(raw()).toBe("# 计划\n\n- [x] 审阅");
+    expect(document.title).toContain("• 计划.md");
+    click(".pg-files");
+    expect(document.querySelector('[aria-label="最近打开"] bdi')?.textContent).toBe("计划.md");
+    expect((await recovery.store.recents())[0]?.raw).toBe("# 计划\n\n- [ ] 审阅");
+  });
+
+  it("preserves a draft on picker cancellation and only offers a download for an imported copy", async () => {
+    const picker = vi.fn().mockRejectedValue(new DOMException("cancel", "AbortError"));
+    vi.stubGlobal("showOpenFilePicker", picker);
+    load();
+    toggleRaw();
+    click(".pg-primary .tw-task-checkbox:not(:checked)");
+    const draft = raw();
+    await act(async () => {
+      content().dispatchEvent(
+        new KeyboardEvent("keydown", { key: "o", ctrlKey: true, bubbles: true }),
+      );
+    });
+    expect(picker).toHaveBeenCalledOnce();
+    expect(raw()).toBe(draft);
+    expect(document.querySelector(".pg-file-notice")).toBeNull();
+    const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", { value: [new File(["# local"], "a.md")] });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(raw()).toBe("# local");
+    expect(host.querySelector(".pg-save")?.getAttribute("aria-label")).toBe("下载");
+    choose("field-notes");
+    expect(raw()).toBe(draft);
   });
 });

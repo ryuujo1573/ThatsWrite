@@ -1,5 +1,30 @@
 export { createThatsWriteEditor } from "./create-editor.js";
 export {
+  markdownLintPlugin,
+  MARKDOWN_LINT_PLUGIN_NAME,
+  type MarkdownLintOptions,
+} from "./plugins/markdown-lint-plugin.js";
+export { changeLocale, getMessages } from "./locales/index.js";
+export {
+  CONTEXT_MENU_PLUGIN_NAME,
+  createContextMenuExtension,
+  type ContextMenuContext,
+  type ContextMenuItem,
+  type ContextMenuOptions,
+  type ContextMenuSession,
+} from "./plugins/context-menu.js";
+export { highlightCodeBlock } from "./plugins/code-block-highlight.js";
+export {
+  t,
+  getLocale,
+  setLocale,
+  subscribeLocale,
+  LOCALES,
+  type Locale,
+  type Messages,
+  type MessageParams,
+} from "./i18n.js";
+export {
   CALLOUT_LABELS,
   CALLOUT_PLUGIN_NAME,
   calloutPlugin,
@@ -23,6 +48,11 @@ export {
   mathBlockPlugin,
   mountMathBlock,
 } from "./plugins/math-block-plugin.js";
+export {
+  MERMAID_BLOCK_PLUGIN_NAME,
+  mermaidBlockPlugin,
+  mountMermaidBlock,
+} from "./plugins/mermaid-block-plugin.js";
 export {
   TABLE_EDITING_PLUGIN_NAME,
   insertTable,

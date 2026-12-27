@@ -2,7 +2,7 @@ import { isolateHistory, temporarilySetTabFocusMode } from "@codemirror/commands
 import { syntaxTree } from "@codemirror/language";
 import { type EditorState, Facet, type Text } from "@codemirror/state";
 import { Decoration, EditorView, keymap } from "@codemirror/view";
-import type { Tree } from "@lezer/common";
+import { t } from "../i18n.js";
 import { preservesBlockNeighbors } from "../markdown/block-boundaries.js";
 import { documentSnapshot } from "../markdown/document-snapshot.js";
 import {
@@ -11,38 +11,14 @@ import {
   pointerSelectingField,
 } from "../state/mode-compartment.js";
 import type { ThatsWritePlugin } from "../types.js";
+import { tableCellEditor } from "./table-cell-editor.js";
 import { createTableControls } from "./table-controls.js";
-import { readGrid, tablePreviewField } from "./table-preview.js";
+import { activeTableField, dismissCell, locate, tablePreviewField } from "./table-preview.js";
 
 export const TABLE_EDITING_PLUGIN_NAME = "table-editing";
 
 const enabled = Facet.define<boolean, boolean>({ combine: (values) => values.includes(true) });
 const activeCell = Decoration.mark({ class: "tw-table-active-cell" });
-
-function locate(state: EditorState, tree: Tree) {
-  const { doc, selection } = state;
-  const range = selection.main;
-  const line = doc.lineAt(range.from);
-  if (range.to > line.to) return null;
-  // Never descend into a fenced example or synthesize list/quote prefixes.
-  const table = tree.topNode.childBefore(line.to);
-  if (table?.name !== "Table" || table.to < line.to) return null;
-  if (table.to === tree.length && table.to < doc.length) return null;
-  const first = doc.lineAt(table.from);
-  const offset = line.number - first.number;
-  if (offset === 1) return null; // alignment line
-  const grid = readGrid(tree, table);
-  if (!grid) return null;
-  const row = offset === 0 ? 0 : offset - 1;
-  const cells = grid.rows[row];
-  if (!cells) return null;
-  // Home/End may place a caret just outside an optional outer pipe.
-  let column = cells.findIndex((cell) => range.from >= cell.from && range.to <= cell.to);
-  if (range.empty && column < 0) column = range.from < cells[0]!.from ? 0 : cells.length - 1;
-  const cell = cells[column];
-  if (!cell) return null;
-  return { cell, row, column, rows: grid.rows, columns: cells.length, table, first };
-}
 
 function canEdit(view: EditorView): boolean {
   const { state } = view;
@@ -153,6 +129,54 @@ function controlState(state: EditorState) {
   };
 }
 
+function navigate(view: EditorView, key: string, shift: boolean) {
+  const current = editableCell(view);
+  if (!current) return false;
+  if (key === "Tab") return moveCell(view, shift, current);
+  const { row, column, rows, columns, table, first } = current;
+  if (key === "Escape") {
+    const exit = planTableExit(view.state.doc, table.to);
+    if (exit && !exit.insert) return exitTable(view, table.to, false);
+    // Escape never consumes a separator or changes Markdown. Leave focus
+    // on the table button so the next Tab can leave this widget.
+    const button = view.contentDOM
+      .querySelector(".tw-table-input")
+      ?.closest(".tw-table-grid")
+      ?.querySelector<HTMLButtonElement>(".tw-table-edit");
+    view.dispatch({ effects: dismissCell.of(null) });
+    button?.focus({ preventScroll: true });
+    return true;
+  }
+  if (key === "exit") return exitTable(view, table.to);
+  const target = rows[row + (shift ? -1 : 1)]?.[column];
+  if (target) {
+    view.dispatch({
+      selection: { anchor: target.anchor, head: target.head },
+      scrollIntoView: true,
+    });
+    return true;
+  }
+  if (shift || key !== "Enter") return false;
+  const prefix = "\n" + view.state.doc.sliceString(first.from, table.from);
+  return appendAtBoundary(
+    view,
+    table.to,
+    prefix + emptyRow(columns),
+    table.to + prefix.length + 2 + 3 * column,
+  );
+}
+
+function exitTable(view: EditorView, end: number, needsParagraph?: boolean) {
+  const exit = planTableExit(view.state.doc, end);
+  if (!exit || (needsParagraph !== undefined && !!exit.insert !== needsParagraph)) return false;
+  const { from, insert, anchor } = exit;
+  if (insert) return appendAtBoundary(view, from, insert, anchor);
+  view.dispatch({ selection: { anchor }, scrollIntoView: true });
+  return true;
+}
+
+const cellEditor = tableCellEditor(navigate);
+
 const tableControls = createTableControls(controlState, (view, action) => {
   if (view.state.field(pointerSelectingField, false)) return false;
   const current = editableCell(view);
@@ -164,12 +188,7 @@ const tableControls = createTableControls(controlState, (view, action) => {
     const last = row === rows.length - 1 && column === columns - 1;
     return last === (action === "append") && moveCell(view, false, current);
   }
-  const exit = planTableExit(view.state.doc, table.to);
-  if (!exit || !!exit.insert !== (action === "paragraph")) return false;
-  const { from, insert, anchor } = exit;
-  if (insert) return appendAtBoundary(view, from, insert, anchor);
-  view.dispatch({ selection: { anchor }, scrollIntoView: true });
-  return true;
+  return exitTable(view, table.to, action === "paragraph");
 });
 
 /** Insert at the caret or replace exactly the selected text, with blank block separators. */
@@ -206,12 +225,13 @@ export function insertTable(view: EditorView): boolean {
   let suffix = "";
   if (from === doc.length && before.endsWith("\n")) suffix = "\n";
   else if (!/^\n*$/.test(after)) suffix = after.startsWith("\n") ? "\n" : "\n\n";
-  const table = "| 字段 | 说明 |\n| --- | --- |\n" + emptyRow(2);
+  const field = t("字段");
+  const table = `| ${field} | ${t("说明")} |\n| --- | --- |\n` + emptyRow(2);
   const start = from + prefix.length;
-  const anchor = start + table.indexOf("字段");
+  const anchor = start + table.indexOf(field);
   const tr = state.update({
     changes: { from, to, insert: prefix + table + suffix },
-    selection: { anchor, head: anchor + "字段".length },
+    selection: { anchor, head: anchor + field.length },
     annotations: [formatCommandAnnotation.of(true), isolateHistory.of("full")],
     scrollIntoView: true,
   });
@@ -230,6 +250,8 @@ export function tableEditingPlugin(): ThatsWritePlugin {
     cmExtensions: [
       enabled.of(true),
       tablePreviewField,
+      activeTableField,
+      cellEditor,
       tableControls,
       // simplifySelection consumes Escape before CM's fallback can enable
       // Tab focus mode. Observe the selection first and let CM collapse it.

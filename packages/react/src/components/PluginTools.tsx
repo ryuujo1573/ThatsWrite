@@ -1,8 +1,10 @@
 import {
+  t,
   CALLOUT_LABELS,
   CALLOUT_PLUGIN_NAME,
   CODE_BLOCK_PLUGIN_NAME,
   MATH_BLOCK_PLUGIN_NAME,
+  MERMAID_BLOCK_PLUGIN_NAME,
   TABLE_EDITING_PLUGIN_NAME,
   TASK_LIST_PLUGIN_NAME,
   getCodeBlockLanguage,
@@ -18,9 +20,10 @@ import {
   type ThatsWriteEditorInstance,
   type ThatsWritePlugin,
 } from "@thatswrite/core";
-import { CircleCheck, CircleDashed, Plus, Sigma, Table2 } from "lucide-react";
+import { CircleCheck, CircleDashed, Network, Plus, Sigma, Table2 } from "lucide-react";
 import { type FormEvent, useId, useLayoutEffect, useRef, useState } from "react";
 import { Button, Dialog, Popover } from "react-aria-components";
+import { useLocale } from "../hooks/use-locale.js";
 import { EditorDialogTrigger } from "./EditorDialogTrigger.js";
 import { PopoverError } from "./LinkImagePopover.js";
 
@@ -36,6 +39,7 @@ interface PluginToolsProps {
 const kinds = Object.keys(CALLOUT_LABELS) as CalloutKind[];
 
 export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
+  useLocale();
   const [open, setOpen] = useState(false);
   const returnFocus = useRef<HTMLElement | null>(null);
   const scrollRef = useRef<HTMLElement>(null);
@@ -43,15 +47,16 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
   const errorId = useId();
   const [error, setError] = useState<{
     section: ToolSection;
-    message: string;
+    message: () => string;
     invalid?: boolean;
   } | null>(null);
   const callouts = hasPlugin(plugins, CALLOUT_PLUGIN_NAME);
   const tables = hasPlugin(plugins, TABLE_EDITING_PLUGIN_NAME);
   const math = hasPlugin(plugins, MATH_BLOCK_PLUGIN_NAME);
+  const mermaid = hasPlugin(plugins, MERMAID_BLOCK_PLUGIN_NAME);
   const tasks = hasPlugin(plugins, TASK_LIST_PLUGIN_NAME);
   const code = hasPlugin(plugins, CODE_BLOCK_PLUGIN_NAME);
-  const hasTools = callouts || tables || tasks || math || code;
+  const hasTools = callouts || tables || tasks || math || mermaid || code;
   const available = !!view && hasTools && (!readOnly || tasks);
 
   useLayoutEffect(() => {
@@ -98,7 +103,7 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
     event.stopPropagation();
     if (!view || readOnly || view.state.readOnly) return;
     if (getCodeBlockLanguage(view) !== language) {
-      setError({ section: "language", message: "当前代码块已变化，请确认语言后再提交。" });
+      setError({ section: "language", message: () => t("当前代码块已变化，请确认语言后再提交。") });
       return;
     }
     const input = event.currentTarget.elements.namedItem("language") as HTMLInputElement;
@@ -107,7 +112,7 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
       setError({
         section: "language",
         invalid: true,
-        message: "请填写普通代码语言，例如 ts、python 或 c++。",
+        message: () => t("请填写普通代码语言，例如 ts、python 或 c++。"),
       });
       input.focus({ preventScroll: true });
       return;
@@ -116,18 +121,22 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
       run(
         "language",
         (target) => insertCodeBlock(target, name),
-        "请将光标放在普通段落或空行，避免截断现有区块。",
+        () => t("请将光标放在普通段落或空行，避免截断现有区块。"),
       );
     } else {
       run(
         "language",
         (target) => name === language || setCodeBlockLanguage(target, name),
-        "保留行高亮时需要指定语言。请检查围栏标记。",
+        () => t("保留行高亮时需要指定语言。请检查围栏标记。"),
       );
     }
   }
 
-  function run(section: ToolSection, command: (target: EditorView) => boolean, reason: string) {
+  function run(
+    section: ToolSection,
+    command: (target: EditorView) => boolean,
+    reason: () => string,
+  ) {
     if (!view || readOnly) return;
     if (!command(view)) {
       setError({ section, message: reason });
@@ -148,7 +157,7 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
     >
       <Button
         className="tw-toolbar-btn tw-tools-trigger"
-        aria-label={readOnly && tasks ? "任务进度（只读）" : "插件工具"}
+        aria-label={readOnly && tasks ? t("任务进度（只读）") : t("插件工具")}
         isDisabled={!available}
       >
         {readOnly && tasks ? (
@@ -156,7 +165,7 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
         ) : (
           <Plus size={16} aria-hidden="true" />
         )}
-        <span className="tw-tool-label">{readOnly && tasks ? "进度" : "工具"}</span>
+        <span className="tw-tool-label">{readOnly && tasks ? t("进度") : t("工具")}</span>
       </Button>
       <Popover
         className="tw-popover"
@@ -168,13 +177,13 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
         <Dialog
           ref={scrollRef}
           className="tw-popover-dialog tw-tools"
-          aria-label={readOnly ? "任务进度" : "插件工具"}
+          aria-label={readOnly ? t("任务进度") : t("插件工具")}
         >
           {callouts && (
             <section hidden={readOnly}>
               <div className="tw-tool-heading">
-                <span>提示块</span>
-                <span>应用到当前行或选区</span>
+                <span>{t("提示块")}</span>
+                <span>{t("应用到当前行或选区")}</span>
               </div>
               <div className="tw-callout-options">
                 {kinds.map((kind) => (
@@ -189,7 +198,7 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
                       run(
                         "callout",
                         (target) => insertCallout(target, kind),
-                        "请在普通段落中操作，或完整选中表格、列表等区块。",
+                        () => t("请在普通段落中操作，或完整选中表格、列表等区块。"),
                       )
                     }
                   >
@@ -200,10 +209,10 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
               {feedback("callout")}
             </section>
           )}
-          {(tables || math) && (
+          {(tables || math || mermaid) && (
             <section hidden={readOnly}>
               <div className="tw-tool-heading">
-                <span>插入</span>
+                <span>{t("插入")}</span>
               </div>
               {tables && (
                 <button
@@ -211,12 +220,12 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
                   className="tw-tool-option"
                   disabled={readOnly}
                   onClick={() =>
-                    run("insert", insertTable, "请将光标移到普通段落或空行，再插入表格。")
+                    run("insert", insertTable, () => t("请将光标移到普通段落或空行，再插入表格。"))
                   }
                 >
                   <Table2 size={16} aria-hidden="true" />
-                  插入表格
-                  <span className="tw-tool-hint">Tab 换格，Esc 后 Tab 退出</span>
+                  {t("插入表格")}
+                  <span className="tw-tool-hint">{t("Tab 换格，Esc 后 Tab 退出")}</span>
                 </button>
               )}
               {math && (
@@ -228,13 +237,37 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
                     run(
                       "insert",
                       (target) => insertCodeBlock(target, "math"),
-                      "请移到普通段落或空行，避免截断现有区块。",
+                      () => t("请移到普通段落或空行，避免截断现有区块。"),
                     )
                   }
                 >
                   <Sigma size={16} aria-hidden="true" />
-                  插入公式块
+                  {t("插入公式块")}
                   <span className="tw-tool-hint">LaTeX</span>
+                </button>
+              )}
+              {mermaid && (
+                <button
+                  type="button"
+                  className="tw-tool-option"
+                  aria-label={t("插入 Mermaid 图表")}
+                  disabled={readOnly}
+                  onClick={() =>
+                    run(
+                      "insert",
+                      (target) =>
+                        insertCodeBlock(
+                          target,
+                          "mermaid",
+                          `flowchart LR\n  A[${t("开始")}] --> B[${t("完成")}]`,
+                        ),
+                      () => t("请移到普通段落或空行，避免截断现有区块。"),
+                    )
+                  }
+                >
+                  <Network size={16} aria-hidden="true" />
+                  {t("插入 Mermaid 图表")}
+                  <span className="tw-tool-hint">{t("流程图")}</span>
                 </button>
               )}
               {feedback("insert")}
@@ -243,8 +276,8 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
           {code && !readOnly && (
             <section>
               <div className="tw-tool-heading">
-                <label htmlFor={languageId}>代码语言</label>
-                <span>{language === null ? "留空插入纯文本" : "保留正文和行高亮"}</span>
+                <label htmlFor={languageId}>{t("代码语言")}</label>
+                <span>{language === null ? t("留空插入纯文本") : t("保留正文和行高亮")}</span>
               </div>
               <form className="tw-code-language" onSubmit={submitLanguage}>
                 <input
@@ -256,12 +289,12 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
                   name="language"
                   maxLength={64}
                   autoComplete="off"
-                  placeholder="ts、python、c++"
+                  placeholder={t("ts、python、c++")}
                   defaultValue={language ?? ""}
                   onChange={() => setError(null)}
                 />
                 <button type="submit" className="tw-btn-primary">
-                  {language === null ? "插入代码块" : "更改语言"}
+                  {language === null ? t("插入代码块") : t("更改语言")}
                 </button>
               </form>
               {feedback("language")}
@@ -270,9 +303,9 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
           {progress && (
             <section>
               <div className="tw-tool-heading">
-                <span>任务清单</span>
+                <span>{t("任务清单")}</span>
                 <span>
-                  全文已完成 {progress.done} / {progress.total}
+                  {t("全文已完成 {done} / {total}", { done: progress.done, total: progress.total })}
                 </span>
               </div>
               <div className="tw-task-options" hidden={readOnly}>
@@ -284,12 +317,12 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
                     run(
                       "tasks",
                       (target) => setTaskCompletion(target, true),
-                      "当前行或选区没有未完成的任务。",
+                      () => t("当前行或选区没有未完成的任务。"),
                     )
                   }
                 >
                   <CircleCheck size={16} aria-hidden="true" />
-                  标为完成
+                  {t("标为完成")}
                 </button>
                 <button
                   type="button"
@@ -299,16 +332,16 @@ export function PluginTools({ view, plugins, readOnly }: PluginToolsProps) {
                     run(
                       "tasks",
                       (target) => setTaskCompletion(target, false),
-                      "当前行或选区没有已完成的任务。",
+                      () => t("当前行或选区没有已完成的任务。"),
                     )
                   }
                 >
                   <CircleDashed size={16} aria-hidden="true" />
-                  重新打开
+                  {t("重新打开")}
                 </button>
               </div>
               <span className="tw-tool-note">
-                {readOnly ? "只读模式不可修改任务" : "只修改当前行或选区内的任务"}
+                {readOnly ? t("只读模式不可修改任务") : t("只修改当前行或选区内的任务")}
               </span>
               {feedback("tasks")}
             </section>

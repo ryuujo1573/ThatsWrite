@@ -202,9 +202,10 @@ describe("GFM table navigation", () => {
 
   it("invalidates navigation and highlighting if another row becomes ragged", () => {
     const { view } = mount(basic);
-    const active = () => view.dom.querySelector(".tw-table-active-cell")?.textContent;
+    const active = () =>
+      view.dom.querySelector<HTMLInputElement>(".tw-table-active-cell input")?.value;
     expect(press(view)).toBe(true);
-    expect(active()).toBe(" 说明 ");
+    expect(active()).toBe("说明");
     view.dispatch({ changes: { from: basic.length, insert: " 多余 |" } });
     expect(active()).toBeUndefined();
     expect(press(view)).toBe(false);
@@ -355,13 +356,14 @@ describe("GFM table navigation", () => {
   it("removes the keymap and editable mark on mode, access and plugin changes", () => {
     const editor = mount(basic, false);
     const { view } = editor;
-    const active = () => view.dom.querySelector(".tw-table-active-cell")?.textContent;
+    const active = () =>
+      view.dom.querySelector<HTMLInputElement>(".tw-table-active-cell input")?.value;
     expect(tableEditingPlugin().name).toBe(TABLE_EDITING_PLUGIN_NAME);
     view.dispatch({ selection: { anchor: 2 } });
     expect(press(view)).toBe(false);
     expect(active()).toBeUndefined();
     editor.setPlugins([tableEditingPlugin()]);
-    expect(active()).toBe(" 字段 ");
+    expect(active()).toBe("字段");
     editor.setReadOnly(true);
     expect(press(view)).toBe(false);
     expect(active()).toBeUndefined();
@@ -371,7 +373,7 @@ describe("GFM table navigation", () => {
     expect(active()).toBeUndefined();
     editor.setMode("live");
     expect(press(view)).toBe(true);
-    expect(active()).toBe(" 说明 ");
+    expect(active()).toBe("说明");
     editor.setPlugins([]);
     expect(press(view, { shiftKey: true })).toBe(false);
     expect(active()).toBeUndefined();
@@ -664,7 +666,9 @@ describe("table block previews", () => {
     second!.querySelector<HTMLElement>("tbody td:last-child")!.click();
     expect(selected(view)).toBe("备注");
     expect(view.state.selection.main.from).toBe(view.state.doc.toString().lastIndexOf("备注"));
-    expect(tables()).toHaveLength(1);
+    expect(tables()).toHaveLength(2);
+    expect(tables()[1]).toBe(second);
+    expect(second!.querySelector("input")?.value).toBe("备注");
     expect(tables()[0]).toBe(first);
     view.dispatch(view.state.replaceSelection("新内容"));
     expect(tables()[0]).toBe(first);
@@ -704,16 +708,24 @@ describe("table block previews", () => {
     expect(undoDepth(view.state)).toBe(0);
   });
 
-  it("reveals the source for touching and spanning selections, Source mode and disabled plugins", () => {
+  it("keeps the grid at its edges and reveals source for structural selections, Source and disabled plugins", () => {
     const editor = mount(source, false);
     const { view } = editor;
     expect(preview(view)).toBeNull();
     editor.setPlugins([tableEditingPlugin()]);
     expect(preview(view)).not.toBeNull();
+    for (const anchor of [prefix.length, prefix.length + basic.length]) {
+      view.dispatch({ selection: { anchor } });
+      expect(view.contentDOM.querySelectorAll(".tw-table-grid td")).toHaveLength(2);
+      expect(view.contentDOM.textContent).not.toContain("| 字段 | 说明 |");
+      expect(view.state.selection.main.head).toBe(anchor);
+    }
+    view.dispatch({ selection: { anchor: source.indexOf("---") } });
+    expect(preview(view)).not.toBeNull();
+    expect(view.contentDOM.querySelector(".tw-table-input")).toBeNull();
+    expect(view.state.selection.main.head).toBe(source.indexOf("---"));
     for (const selection of [
-      { anchor: prefix.length },
-      { anchor: source.indexOf("---") },
-      { anchor: prefix.length + basic.length },
+      { anchor: source.indexOf("---"), head: source.indexOf("---") + 2 },
       { anchor: source.length, head: 0 },
     ]) {
       view.dispatch({ selection });

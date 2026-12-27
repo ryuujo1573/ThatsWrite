@@ -37,6 +37,8 @@
     "@lezer/common": "^1.5.7",
     "@lezer/highlight": "^1.2.5",
     "@lezer/markdown": "^1.8.3",
-    "katex": "^0.19.1"
+    "katex": "^0.19.1",
+    "markdownlint": "^0.42.2",
+    "mermaid": "^13.0.0"
   }
 }

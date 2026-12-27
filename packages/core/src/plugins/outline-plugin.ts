@@ -2,6 +2,7 @@ import { isolateHistory } from "@codemirror/commands";
 import { Facet, Prec, Transaction } from "@codemirror/state";
 import { Decoration, EditorView, keymap } from "@codemirror/view";
 import { IterMode, type SyntaxNode, type Tree } from "@lezer/common";
+import { t } from "../i18n.js";
 import { documentSnapshot, type DocumentSnapshot } from "../markdown/document-snapshot.js";
 import { getLinkDestination, getLinkTarget } from "../markdown/link-target.js";
 import { formatCommandAnnotation } from "../state/mode-compartment.js";
@@ -243,7 +244,7 @@ export function outlinePlugin(): ThatsWritePlugin {
       if (!href?.startsWith("#")) return;
       ctx.addDecoration(
         Decoration.mark({
-          attributes: { "data-tw-href": href, title: "⌘/Ctrl + 点击或 Alt + Enter 跳转" },
+          attributes: { "data-tw-href": href, title: t("⌘/Ctrl + 点击或 Alt + Enter 跳转") },
         }).range(node.from, node.to),
       );
     },

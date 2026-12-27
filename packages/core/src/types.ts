@@ -97,6 +97,11 @@ export interface FormatStateHookContext {
 export interface ThatsWritePlugin {
   name: string;
   markdownExtensions?: MarkdownConfig[];
+  /** Veto automatic image requests in the editor and read-only view. URL safety checks still apply. */
+  allowImagePreview?: (src: string) => boolean;
+  /** Explicit false prevents fetching any optional code language grammars,
+   * including those used by a separate read-only renderer. */
+  allowCodeHighlight?: boolean;
   /** Map a custom fence info token to a CodeMirror language name for syntax highlighting. */
   resolveCodeLanguage?: (info: string) => string | undefined;
   cmExtensions?: Extension[];
@@ -134,6 +139,8 @@ export interface ThatsWriteEditorInstance {
   /** Replace opt-in extensions in place. Keeps the document, selection and undo history. */
   setPlugins(plugins: readonly ThatsWritePlugin[]): void;
   setReadOnly(readOnly: boolean): void;
+  /** Replace host-provided labels in place. Omitted fields revert to defaults. */
+  setLabels(labels: Pick<ThatsWriteEditorOptions, "ariaLabel" | "placeholder">): void;
   getFormatState(): FormatState;
   focus(): void;
   destroy(): void;

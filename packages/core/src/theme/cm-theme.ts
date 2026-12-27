@@ -177,12 +177,13 @@ export const thatsWriteTheme = EditorView.theme({
 
   // ── Blockquote & Code Block ───────────────────────────────────────────
   ".tw-blockquote-line": {
-    borderLeft: "3px solid var(--tw-quote-border)",
-    paddingLeft: "var(--tw-space-4, 16px)",
+    borderInlineStart: "3px solid var(--tw-quote-border)",
+    paddingInlineStart: "var(--tw-space-4, 16px)",
     color: "var(--tw-text-secondary)",
     backgroundColor: "var(--tw-quote-bg)",
   },
   ".tw-codeblock-line": {
+    direction: "ltr",
     fontFamily: "var(--tw-font-mono)",
     fontSize: "0.88em",
     lineHeight: "1.6",

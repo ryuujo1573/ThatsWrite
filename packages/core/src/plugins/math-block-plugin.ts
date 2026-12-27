@@ -1,4 +1,6 @@
 import { type EditorView, WidgetType } from "@codemirror/view";
+import { bindWidgetLocale, unbindWidgetLocale } from "../editor-locale.js";
+import { t } from "../i18n.js";
 import { createFencePreviewField } from "./block-preview.js";
 import { bindPreviewActivation, unbindPreviewActivation } from "./preview-activation.js";
 import type { ThatsWritePlugin } from "../types.js";
@@ -77,8 +79,10 @@ class MathBlockWidget extends WidgetType {
       const button = doc.createElement("button");
       button.type = "button";
       button.className = "tw-math-edit";
-      button.textContent = "编辑";
-      button.setAttribute("aria-label", "编辑公式源码");
+      bindWidgetLocale(block, () => {
+        button.textContent = t("编辑");
+        button.setAttribute("aria-label", t("编辑公式源码"));
+      });
       block.appendChild(button);
       bindPreviewActivation(view, block, content, (target, touch) => {
         if (touch && !button.contains(target)) return;
@@ -94,6 +98,7 @@ class MathBlockWidget extends WidgetType {
   }
 
   override destroy(dom: HTMLElement): void {
+    unbindWidgetLocale(dom);
     unbindPreviewActivation(dom);
     cleanups.get(dom)?.();
     cleanups.delete(dom);

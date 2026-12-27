@@ -247,9 +247,55 @@ export interface ModeSyncEventDetail {
 `,
   },
   {
+    id: "mermaid",
+    title: "Mermaid 图表",
+    subtitle: "点图表旁的「编辑」修改源码。切换到实时预览，可在源码下方查看图表。",
+    content: `# 从写作到发布
+
+## 稿件流转
+
+\`\`\`mermaid
+flowchart LR
+  A[起草] --> B{审稿通过？}
+  B -->|是| C[发布]
+  B -->|否| D[修订]
+  D --> B
+\`\`\`
+
+## 编辑与保存
+
+\`\`\`mermaid
+sequenceDiagram
+  participant A as 作者
+  participant E as 编辑器
+  participant F as 本地文件
+  A->>E: 修改正文
+  A->>E: 保存
+  E->>F: 检查磁盘内容
+  alt 文件未变
+    E->>F: 写入 Markdown
+    F-->>A: 保存完成
+  else 已被其他程序修改
+    E-->>A: 保留草稿，提示另存为
+  end
+\`\`\`
+
+## 文稿状态
+
+\`\`\`mermaid
+stateDiagram-v2
+  [*] --> 草稿
+  草稿 --> 待审: 提交
+  待审 --> 草稿: 退回
+  待审 --> 已发布: 通过
+  已发布 --> [*]
+\`\`\`
+`,
+  },
+  {
     id: "blank",
     title: "空白文档",
-    subtitle: "草稿仅保留在当前页面。刷新或关闭前，请复制源码保存。",
+    subtitle: "拖入 Markdown 文件，或按 ⌘/Ctrl + O 打开。按 ⌘/Ctrl + S 保存到本机。",
     content: "",
   },
 ];

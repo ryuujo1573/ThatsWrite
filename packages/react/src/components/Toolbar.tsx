@@ -1,4 +1,5 @@
 import {
+  t,
   type EditorMode,
   type FormatState,
   type HeadingLevel,
@@ -23,7 +24,6 @@ import {
   toggleTaskList,
 } from "@thatswrite/core";
 
-type EditorView = ThatsWriteEditorInstance["view"];
 import {
   Bold,
   ChevronLeft,
@@ -40,11 +40,14 @@ import {
 } from "lucide-react";
 import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Toolbar as AriaToolbar } from "react-aria-components";
+import { useLocale } from "../hooks/use-locale.js";
 import { HighlightPopover } from "./HighlightPopover.js";
 import { LinkImagePopover } from "./LinkImagePopover.js";
 import { ModeSwitcher } from "./ModeSwitcher.js";
 import { OutlinePopover } from "./OutlinePopover.js";
 import { PluginTools } from "./PluginTools.js";
+
+type EditorView = ThatsWriteEditorInstance["view"];
 
 export interface ToolbarProps {
   editorView: EditorView | null;
@@ -59,6 +62,7 @@ export interface ToolbarProps {
 /** Keep every formatting action reachable by touch, keyboard and trackpad. */
 function FormatStrip({ children }: { children: ReactNode }) {
   const strip = useRef<HTMLDivElement>(null);
+  const locale = useLocale();
   const [overflow, setOverflow] = useState(false);
   const [atStart, setAtStart] = useState(true);
   const [atEnd, setAtEnd] = useState(false);
@@ -70,8 +74,11 @@ function FormatStrip({ children }: { children: ReactNode }) {
     const onScroll = () => {
       const left = node.scrollLeft;
       const right = left + node.clientWidth;
-      setAtStart(left <= 1);
-      setAtEnd(right >= node.scrollWidth - 1);
+      // scrollLeft is zero at inline-start and negative toward the left in
+      // RTL. Offsets and clip-path below remain physical coordinates.
+      const distance = Math.abs(left);
+      setAtStart(distance <= 1);
+      setAtEnd(distance + node.clientWidth >= node.scrollWidth - 1);
       // Leave partial controls out of the hit area. Keep native scrolling
       // and keyboard focus, including on a tablet paired with a trackpad.
       let trimLeft = 0;
@@ -105,9 +112,9 @@ function FormatStrip({ children }: { children: ReactNode }) {
       observer.disconnect();
       node.removeEventListener("scroll", onScroll);
     };
-  }, []);
+  }, [locale]);
 
-  const label = atEnd ? "返回排版工具开头" : "显示更多排版工具";
+  const label = atEnd ? t("返回排版工具开头") : t("显示更多排版工具");
   return (
     <div className="tw-format-strip">
       <div
@@ -133,13 +140,21 @@ function FormatStrip({ children }: { children: ReactNode }) {
               return;
             }
             const { left, right } = node.getBoundingClientRect();
+            const rtl = getComputedStyle(node).direction === "rtl";
             const next = [...node.querySelectorAll("button, select")].find((control) => {
               const rect = control.getBoundingClientRect();
-              return rect.right > right - 8 && rect.left > left + 8;
+              return rtl
+                ? rect.left < left + 8 && rect.right < right - 8
+                : rect.right > right - 8 && rect.left > left + 8;
             });
-            node.scrollLeft += next
-              ? next.getBoundingClientRect().left - left - 8
-              : node.clientWidth;
+            const rect = next?.getBoundingClientRect();
+            node.scrollLeft += rtl
+              ? rect
+                ? rect.right - right + 8
+                : -node.clientWidth
+              : rect
+                ? rect.left - left - 8
+                : node.clientWidth;
           }}
         >
           {atEnd ? (
@@ -165,6 +180,7 @@ export function Toolbar({
   showHighlight = false,
   onModeChange,
 }: ToolbarProps) {
+  useLocale();
   const disabled = readOnly || !editorView;
 
   const runCommand = (cmd: (view: EditorView) => boolean, focus = true) => {
@@ -198,32 +214,32 @@ export function Toolbar({
     formatState.heading >= 1 && formatState.heading <= 3 ? String(formatState.heading) : "0";
 
   return (
-    <AriaToolbar className="tw-toolbar" aria-label="编辑工具栏">
+    <AriaToolbar className="tw-toolbar" aria-label={t("编辑工具栏")}>
       <FormatStrip>
-        <div className="tw-toolbar-group" role="group" aria-label="段落与标题">
+        <div className="tw-toolbar-group" role="group" aria-label={t("段落与标题")}>
           <select
-            aria-label="标题级别"
+            aria-label={t("标题级别")}
             className="tw-heading-select"
             value={headingValue}
             disabled={disabled}
             onChange={(e) => handleHeadingChange(e.target.value)}
           >
-            <option value="0">正文</option>
-            <option value="1">标题 1</option>
-            <option value="2">标题 2</option>
-            <option value="3">标题 3</option>
+            <option value="0">{t("正文")}</option>
+            <option value="1">{t("标题 {n}", { n: 1 })}</option>
+            <option value="2">{t("标题 {n}", { n: 2 })}</option>
+            <option value="3">{t("标题 {n}", { n: 3 })}</option>
           </select>
         </div>
 
         <span className="tw-toolbar-sep" aria-hidden="true" />
 
-        <div className="tw-toolbar-group" role="group" aria-label="行内样式">
+        <div className="tw-toolbar-group" role="group" aria-label={t("行内样式")}>
           <button
             type="button"
             className="tw-toolbar-btn"
-            aria-label="粗体"
+            aria-label={t("粗体")}
             aria-pressed={formatState.bold}
-            title="粗体 (⌘/Ctrl + B)"
+            title={t("粗体 (⌘/Ctrl + B)")}
             disabled={disabled}
             onMouseDown={keepFocus}
             onClick={() => runCommand(toggleBold)}
@@ -233,9 +249,9 @@ export function Toolbar({
           <button
             type="button"
             className="tw-toolbar-btn"
-            aria-label="斜体"
+            aria-label={t("斜体")}
             aria-pressed={formatState.italic}
-            title="斜体 (⌘/Ctrl + I)"
+            title={t("斜体 (⌘/Ctrl + I)")}
             disabled={disabled}
             onMouseDown={keepFocus}
             onClick={() => runCommand(toggleItalic)}
@@ -245,9 +261,9 @@ export function Toolbar({
           <button
             type="button"
             className="tw-toolbar-btn"
-            aria-label="删除线"
+            aria-label={t("删除线")}
             aria-pressed={formatState.strikethrough}
-            title="删除线 (⌘/Ctrl + Shift + S)"
+            title={t("删除线 (⌘/Ctrl + Shift + S)")}
             disabled={disabled}
             onMouseDown={keepFocus}
             onClick={() => runCommand(toggleStrikethrough)}
@@ -257,9 +273,9 @@ export function Toolbar({
           <button
             type="button"
             className="tw-toolbar-btn"
-            aria-label="行内代码"
+            aria-label={t("行内代码")}
             aria-pressed={formatState.inlineCode}
-            title="行内代码 (⌘/Ctrl + E)"
+            title={t("行内代码 (⌘/Ctrl + E)")}
             disabled={disabled}
             onMouseDown={keepFocus}
             onClick={() => runCommand(toggleInlineCode)}
@@ -278,13 +294,13 @@ export function Toolbar({
 
         <span className="tw-toolbar-sep" aria-hidden="true" />
 
-        <div className="tw-toolbar-group" role="group" aria-label="列表与区块">
+        <div className="tw-toolbar-group" role="group" aria-label={t("列表与区块")}>
           <button
             type="button"
             className="tw-toolbar-btn"
-            aria-label="无序列表"
+            aria-label={t("无序列表")}
             aria-pressed={formatState.list === "bullet"}
-            title="无序列表"
+            title={t("无序列表")}
             disabled={disabled}
             onMouseDown={keepFocus}
             onClick={() => runCommand(toggleBulletList)}
@@ -294,9 +310,9 @@ export function Toolbar({
           <button
             type="button"
             className="tw-toolbar-btn"
-            aria-label="有序列表"
+            aria-label={t("有序列表")}
             aria-pressed={formatState.list === "ordered"}
-            title="有序列表"
+            title={t("有序列表")}
             disabled={disabled}
             onMouseDown={keepFocus}
             onClick={() => runCommand(toggleOrderedList)}
@@ -306,9 +322,9 @@ export function Toolbar({
           <button
             type="button"
             className="tw-toolbar-btn"
-            aria-label="任务列表"
+            aria-label={t("任务列表")}
             aria-pressed={formatState.list === "task"}
-            title="任务列表"
+            title={t("任务列表")}
             disabled={disabled}
             onMouseDown={keepFocus}
             onClick={() => runCommand(toggleTaskList)}
@@ -318,9 +334,9 @@ export function Toolbar({
           <button
             type="button"
             className="tw-toolbar-btn"
-            aria-label="引用"
+            aria-label={t("引用")}
             aria-pressed={formatState.blockquote}
-            title="引用"
+            title={t("引用")}
             disabled={disabled}
             onMouseDown={keepFocus}
             onClick={() => runCommand(toggleBlockquote)}
@@ -330,9 +346,9 @@ export function Toolbar({
           <button
             type="button"
             className="tw-toolbar-btn"
-            aria-label="代码块"
+            aria-label={t("代码块")}
             aria-pressed={formatState.codeBlock}
-            title="插入代码块"
+            title={t("插入代码块")}
             disabled={disabled}
             onMouseDown={keepFocus}
             onClick={() => runCommand((view) => insertCodeBlock(view))}
@@ -342,8 +358,8 @@ export function Toolbar({
           <button
             type="button"
             className="tw-toolbar-btn"
-            aria-label="分割线"
-            title="插入分割线"
+            aria-label={t("分割线")}
+            title={t("插入分割线")}
             disabled={disabled}
             onMouseDown={keepFocus}
             onClick={() => runCommand(insertHorizontalRule)}
@@ -354,7 +370,7 @@ export function Toolbar({
 
         <span className="tw-toolbar-sep" aria-hidden="true" />
 
-        <div className="tw-toolbar-group" role="group" aria-label="插入媒体">
+        <div className="tw-toolbar-group" role="group" aria-label={t("插入媒体")}>
           <LinkImagePopover
             kind="link"
             editorTarget={editorView?.contentDOM}

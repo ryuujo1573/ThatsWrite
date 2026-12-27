@@ -274,7 +274,8 @@ export function toggleBlockquote(view: EditorView): boolean {
   return toggleLinePrefix(view, "> ", /^\s*>\s?/);
 }
 
-export function insertCodeBlock(view: EditorView, language = ""): boolean {
+/** Use a starter example only for an empty selection. Selected Markdown always wins. */
+export function insertCodeBlock(view: EditorView, language = "", starter = ""): boolean {
   const { state } = view;
   if (state.readOnly || state.selection.ranges.length !== 1 || /[\r\n`]/.test(language))
     return false;
@@ -288,7 +289,7 @@ export function insertCodeBlock(view: EditorView, language = ""): boolean {
     if (node.name === "Document") continue;
     if (node.name !== "Paragraph" || node.parent?.name !== "Document") return false;
   }
-  const selected = source.slice(from, to);
+  const selected = source.slice(from, to) || starter.replace(/\r\n?/g, "\n");
   const line = state.doc.lineAt(from);
   const leadingNewline = line.from === from ? "" : "\n";
   // Pasting an example that contains its own closing fence must not end the outer one.

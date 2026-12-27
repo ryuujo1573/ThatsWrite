@@ -2,62 +2,25 @@ import { isolateHistory } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import { Facet, type EditorState } from "@codemirror/state";
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
+import { subscribeLocale, t } from "../i18n.js";
 import { documentSnapshot } from "../markdown/document-snapshot.js";
 import { formatCommandAnnotation } from "../state/mode-compartment.js";
 import type { PluginDecorationContext, ThatsWritePlugin } from "../types.js";
+import { codeBlockHighlighting } from "./code-block-highlight.js";
+import {
+  codeInfoInRange,
+  isCodeBlockSupported,
+  languageToken,
+  maxInfoLength,
+  parseRanges,
+  resolveCodeLanguage,
+} from "./code-block-info.js";
+
+export { isCodeBlockSupported, parseCodeInfo } from "./code-block-info.js";
 
 export const CODE_BLOCK_PLUGIN_NAME = "code-block";
 
-type CodeInfo = { language: string; highlighted: ReadonlySet<number> };
-const specialFence = /^(?:tree|math|mermaid)(?=$|\s|\{)/i;
 const enabled = Facet.define<boolean, boolean>({ combine: (values) => values.includes(true) });
-const languageToken = /^\w[\w.+#-]*$/;
-const maxInfoLength = 4096;
-
-export function isCodeBlockSupported(info: string): boolean {
-  return !specialFence.test(info.trimStart());
-}
-
-// Bound work independently of caller-supplied lineCount and repeated overlapping ranges.
-const maxExpandedLines = 100_000;
-
-function parseRanges(info: string, lineCount: number) {
-  if (!Number.isSafeInteger(lineCount) || lineCount < 1 || info.length > maxInfoLength) return;
-  const match = /^(\w[\w.+#-]*)\{([\d,-]+)\}$/.exec(info);
-  if (!match) return;
-
-  const ranges: [number, number][] = [];
-  let budget = maxExpandedLines;
-  for (const part of match[2]!.split(",")) {
-    const pair = /^([1-9]\d*)(?:-([1-9]\d*))?$/.exec(part);
-    if (!pair) return;
-    const from = Number(pair[1]);
-    const to = Number(pair[2] ?? pair[1]);
-    if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || to < from || to > lineCount) {
-      return;
-    }
-    budget -= to - from + 1;
-    if (budget < 0) return;
-    ranges.push([from, to]);
-  }
-  return { language: match[1]!, ranges };
-}
-
-function codeInfoInRange(info: string, lineCount: number, low: number, high: number): CodeInfo {
-  const parsed = parseRanges(info, lineCount);
-  const highlighted = new Set<number>();
-  if (parsed) {
-    for (const [from, to] of parsed.ranges) {
-      for (let i = Math.max(from, low); i <= Math.min(to, high); i++) highlighted.add(i);
-    }
-  }
-  return { language: parsed?.language ?? info, highlighted };
-}
-
-/** Invalid metadata is literal code info. Never apply a partially valid annotation. */
-export function parseCodeInfo(info: string, lineCount: number): CodeInfo {
-  return codeInfoInRange(info, lineCount, 1, lineCount);
-}
 
 function selectedFenceLanguage(state: EditorState) {
   const { selection, doc } = state;
@@ -142,7 +105,7 @@ export async function copyCodeText(text: string): Promise<boolean> {
 
 // CM reuses DOM for equal offsets. Track only active copy requests and their
 // feedback so a body edit can invalidate either without reading any source.
-type CopyRequest = { from: number; to: number; timer?: number };
+type CopyRequest = { from: number; to: number; timer?: number; copied?: boolean };
 const copies = new WeakMap<EditorView, Map<HTMLElement, CopyRequest>>();
 const detach = new WeakMap<HTMLElement, () => void>();
 
@@ -159,7 +122,7 @@ const invalidateCopy = EditorView.updateListener.of(({ view, docChanged, changes
     if (!changes.touchesRange(from, to)) continue;
     clearCopy(requests, button);
     button.removeAttribute("aria-busy");
-    button.textContent = "复制代码";
+    button.textContent = t("复制代码");
   }
 });
 
@@ -179,26 +142,44 @@ class CopyCodeWidget extends WidgetType {
     const button = view.dom.ownerDocument.createElement("button");
     button.type = "button";
     button.className = "tw-code-copy";
-    button.textContent = "复制代码";
+    button.textContent = t("复制代码");
     button.setAttribute("aria-live", "polite");
     button.addEventListener("mousedown", (event) => event.preventDefault());
     const requests = copies.get(view) ?? new Map<HTMLElement, CopyRequest>();
     copies.set(view, requests);
-    detach.set(button, () => clearCopy(requests, button));
+    const translate = () => {
+      const copied = requests.get(button)?.copied;
+      button.textContent =
+        copied === undefined ? t("复制代码") : copied ? t("已复制") : t("复制失败");
+    };
+    const unsubscribe = subscribeLocale(translate);
+    detach.set(button, () => {
+      unsubscribe();
+      clearCopy(requests, button);
+    });
     button.addEventListener("click", async () => {
-      if (!detach.has(button) || button.hasAttribute("aria-busy")) return;
+      if (
+        !detach.has(button) ||
+        button.hasAttribute("aria-busy") ||
+        view.composing ||
+        view.compositionStarted
+      ) {
+        return;
+      }
       clearCopy(requests, button);
       const request: CopyRequest = { from: this.from, to: this.to };
       requests.set(button, request);
+      translate();
       button.setAttribute("aria-busy", "true");
       // Read on activation so edits of equal length can reuse the same DOM button.
       const copied = await copyCodeText(view.state.doc.sliceString(this.from, this.to));
       if (requests.get(button) !== request) return;
       button.removeAttribute("aria-busy");
-      button.textContent = copied ? "已复制" : "复制失败";
+      request.copied = copied;
+      translate();
       request.timer = window.setTimeout(() => {
         requests.delete(button);
-        button.textContent = "复制代码";
+        button.textContent = t("复制代码");
       }, 1800);
     });
     return button;
@@ -212,21 +193,13 @@ class CopyCodeWidget extends WidgetType {
 
 const emphasis = Decoration.line({ class: "tw-code-emphasis" });
 
-// CodeMirror passes the first token of CodeInfo to this hook. Strip only
-// syntactically valid annotations, leaving actual line bounds to the renderer.
-function resolveCodeLanguage(info: string) {
-  return isCodeBlockSupported(info)
-    ? parseRanges(info, Number.MAX_SAFE_INTEGER)?.language
-    : undefined;
-}
-
 export function codeBlockPlugin(): ThatsWritePlugin {
   // A single fence can intersect several visible ranges in the same decoration pass.
   const visited = new WeakMap<PluginDecorationContext, number>();
   return {
     name: CODE_BLOCK_PLUGIN_NAME,
     resolveCodeLanguage,
-    cmExtensions: [enabled.of(true), invalidateCopy],
+    cmExtensions: [enabled.of(true), invalidateCopy, codeBlockHighlighting],
     decorateNode(node, ctx) {
       if (ctx.mode === "source" || node.name !== "FencedCode") return;
       const fence = node.node;
@@ -234,7 +207,11 @@ export function codeBlockPlugin(): ThatsWritePlugin {
       const { view } = ctx;
       const { doc } = view.state;
       const label = fence.getChild("CodeInfo");
-      const info = label ? doc.sliceString(label.from, label.to) : "";
+      // An overlong label cannot match. Keep one extra character so its
+      // prefix is never mistaken for a complete, valid annotation.
+      const info = label
+        ? doc.sliceString(label.from, Math.min(label.to, label.from + maxInfoLength + 1))
+        : "";
       if (!isCodeBlockSupported(info) || visited.get(ctx) === node.from) return;
       visited.set(ctx, node.from);
 
@@ -246,9 +223,10 @@ export function codeBlockPlugin(): ThatsWritePlugin {
       // Drop only the structural newlines next to the fences, never trim code.
       const from = Math.min(first.to + 1, node.to);
       const to = closed ? Math.max(from, last.from - 1) : node.to;
-      if (first.to >= view.viewport.from && first.to <= view.viewport.to) {
-        const copy = Decoration.widget({ widget: new CopyCodeWidget(from, to), side: 1 });
-        ctx.addDecoration(copy.range(first.to));
+      // Anchor before the fence, never beside the editable end of CodeInfo.
+      if (first.from >= view.viewport.from && first.from <= view.viewport.to) {
+        const copy = Decoration.widget({ widget: new CopyCodeWidget(from, to), side: -1 });
+        ctx.addDecoration(copy.range(first.from));
       }
 
       const bodyLines = last.number - first.number - (closed ? 1 : 0);

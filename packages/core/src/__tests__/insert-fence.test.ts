@@ -113,6 +113,24 @@ describe("insertCodeBlock boundaries", () => {
 });
 
 describe("insertCodeBlock success", () => {
+  it.each([
+    ["«»", "flowchart LR\n  A --> B"],
+    ["«graph TD\nA-->C»", "graph TD\nA-->C"],
+  ])("uses a normalized starter only for an empty selection in %j", (marked, body) => {
+    const { view, initialValue } = mount(marked);
+    const before = view.state.selection;
+    expect(insertCodeBlock(view, "mermaid", "flowchart LR\r\n  A --> B")).toBe(true);
+    const expected = "```mermaid\n" + body + "\n```\n";
+    expect(editor.getValue()).toBe(expected);
+    expect(view.state.selection.main.head).toBe(expected.lastIndexOf("\n```"));
+    expect(undoDepth(view.state)).toBe(1);
+    expect(undo(view)).toBe(true);
+    expect(view.state.selection.eq(before)).toBe(true);
+    expect(editor.getValue()).toBe(initialValue);
+    expect(redo(view)).toBe(true);
+    expect(editor.getValue()).toBe(expected);
+  });
+
   it("appends a second independent fence after an existing closing marker", () => {
     const { view, initialValue } = mount("~~~ts\nx\n~~~«»");
     expect(insertCodeBlock(view, "math")).toBe(true);

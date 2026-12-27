@@ -1,6 +1,7 @@
-import { copyCodeText, type EditorMode } from "@thatswrite/core";
+import { copyCodeText, t, type EditorMode, type ThatsWritePlugin } from "@thatswrite/core";
 import {
   SuspendEditorPopovers,
+  PrintButton,
   ThatsWriteEditor,
   ThatsWriteView,
   useModeStorage,
@@ -13,7 +14,6 @@ import {
   Columns2,
   Copy,
   Feather,
-  FileText,
   Layers,
   Lock,
   Moon,
@@ -26,16 +26,29 @@ import {
   Unlock,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Dialog, Modal, ModalOverlay } from "react-aria-components";
+import { Dialog, Modal, ModalOverlay, I18nProvider } from "react-aria-components";
+import { LanguagePicker, useLanguage } from "./language.js";
+import { revealTheme, useNativeFrame } from "./native-frame.js";
 import { useMedia, useWritingViewport } from "./viewport.js";
-import { DUAL_SECONDARY_DOC, SAMPLE_DOCS } from "./sample-docs.js";
-import { initialPlugins, PluginLibrary } from "./plugin-library.js";
+import { FileControls, FileNotice } from "./FileControls.js";
+import { useDocuments } from "./use-documents.js";
+import { freshWorkspace, type Startup } from "./document-session.js";
+import { useWorkbenchPlugins, PluginLibrary } from "./plugin-library.js";
+import type { PluginStorage } from "./plugin-storage.js";
 
 type ViewLayout = "edit" | "split" | "dual";
 type ThemeMode = "light" | "dark";
 
 const THEME_STORAGE_KEY = "thatswrite:playground:theme";
 const SHARED_MODE_STORAGE_KEY = "thatswrite:playground:mode";
+
+// An untrusted local document must not send tracking pixels or relative paths
+// to a server when opened, including in the split preview.
+const localImages: ThatsWritePlugin = {
+  name: "local-images",
+  allowImagePreview: (src) => /^data:image\//i.test(src.trim()),
+};
+const skipGrammars: ThatsWritePlugin = { name: "without-grammars", allowCodeHighlight: false };
 
 const MODE_LABELS: Record<EditorMode, string> = {
   pure: "纯编辑",
@@ -59,30 +72,28 @@ function readInitialTheme(): ThemeMode {
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-export function App() {
-  const [activeDoc, setActiveDoc] = useState(
-    () =>
-      SAMPLE_DOCS.find(
-        (doc) => doc.id === new URLSearchParams(window.location.search).get("doc"),
-      ) ?? SAMPLE_DOCS[0]!,
-  );
-  // Changing the example starts a separate undo history and keeps edits in this tab only.
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const markdown = drafts[activeDoc.id] ?? activeDoc.content;
-  const [secondaryMarkdown, setSecondaryMarkdown] = useState(DUAL_SECONDARY_DOC);
+export function App({
+  startup,
+  pluginStorage,
+}: { startup?: Startup; pluginStorage?: PluginStorage } = {}) {
+  const [initial] = useState(() => startup ?? freshWorkspace());
+  const locale = useLanguage();
   const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
-  const [layout, setLayout] = useState<ViewLayout>("edit");
-  const [readOnly, setReadOnly] = useState(false);
-  const [plugins, setPlugins] = useState(initialPlugins);
+  useNativeFrame(theme);
+  const [layout, setLayout] = useState<ViewLayout>(initial.panes.layout);
+  const [readOnly, setReadOnly] = useState(initial.panes.readOnly);
+  const manager = useWorkbenchPlugins(pluginStorage);
+  const { plugins } = manager;
+  const [printing, setPrinting] = useState(false);
+  const canPrint = plugins.some((plugin) => plugin.name === "print");
   const [panel, setPanel] = useState<boolean | null>(null);
   const shell = useWritingViewport();
   const sheets = useMedia("(max-width: 1119px), (max-height: 559px)");
   const compact = useMedia("(max-width: 740px), (max-height: 500px)");
   const wide = useMedia("(min-width: 1120px)");
   const [sheet, setSheet] = useState<"plugins" | "raw" | "options" | null>(null);
-  const [secondary, setSecondary] = useState(false);
+  const [secondary, setSecondary] = useState(initial.panes.secondary);
   const workspace = useRef<HTMLDivElement>(null);
-  const panelOpen = sheets ? sheet === "plugins" : (panel ?? (wide && layout === "edit"));
   const panelButton = useRef<HTMLButtonElement>(null);
   const sheetTrigger = useRef<HTMLElement | null>(null);
   const [currentMode] = useModeStorage({ storageKey: SHARED_MODE_STORAGE_KEY });
@@ -92,17 +103,35 @@ export function App() {
   // Both editors stay mounted when the workspace narrows. All backup actions
   // must refer to the same draft as the selected pane, even after a resize.
   const notes = layout === "dual" && secondary;
-  const targetId = notes ? "side-notes" : activeDoc.id;
-  const targetText = notes ? secondaryMarkdown : markdown;
-  const targetName = notes ? "侧边速记" : "主稿";
-  const sourceTitle = layout === "dual" ? `${targetName}源码` : "原始 Markdown";
-  const copyLabel = layout === "dual" ? (notes ? "复制速记" : "复制主稿") : "复制源码";
+  const files = useDocuments(initial, { layout, secondary, readOnly }, (activateNotes) => {
+    if (activateNotes) setLayout("dual");
+    setSecondary(activateNotes);
+    setSheet(null);
+  });
+  const { primary: activeDoc } = files;
+  const example = activeDoc.sample && activeDoc.sample.id !== "blank";
+  const panelOpen = sheets
+    ? sheet === "plugins"
+    : (panel ?? (wide && layout === "edit" && Boolean(example)));
+  const markdown = activeDoc.text;
+  const activePlugins = useMemo(
+    () =>
+      plugins.some((plugin) => plugin.name === "code-languages")
+        ? plugins
+        : [...plugins, skipGrammars],
+    [plugins],
+  );
+  const localPlugins = useMemo(() => [...activePlugins, localImages], [activePlugins]);
+  const primaryPlugins = example ? activePlugins : localPlugins;
+  const targetId = files.current.id;
+  const targetText = files.current.text;
+  const targetName = notes ? t("侧边速记") : t("主稿");
+  const sourceTitle =
+    layout === "dual" ? t("{target}源码", { target: targetName }) : t("原始 Markdown");
+  const copyLabel = layout === "dual" ? (notes ? t("复制速记") : t("复制主稿")) : t("复制源码");
   const lineCount = useMemo(() => (targetText ? targetText.split("\n").length : 0), [targetText]);
 
   useEffect(() => {
-    const root = document.documentElement;
-    root.dataset.theme = theme;
-    root.classList.toggle("dark", theme === "dark");
     try {
       window.localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
@@ -131,7 +160,7 @@ export function App() {
   }, [copied]);
 
   function setMarkdown(value: string) {
-    setDrafts((prev) => ({ ...prev, [activeDoc.id]: value }));
+    files.edit(activeDoc, value);
   }
 
   useEffect(() => {
@@ -161,11 +190,30 @@ export function App() {
     }
   }
 
+  useEffect(() => {
+    if (!canPrint) return;
+    const shortcut = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        event.shiftKey ||
+        !(event.ctrlKey || event.metaKey) ||
+        event.key.toLowerCase() !== "p"
+      )
+        return;
+      event.preventDefault();
+      if (printing || document.querySelector('[role="dialog"]')) return;
+      setPrinting(true);
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [canPrint, printing]);
+
   const library = (
     <PluginLibrary
-      enabled={plugins}
-      onChange={(next) => {
-        setPlugins(next);
+      library={manager}
+      onConfigure={() => {
         // Once the user is configuring the dock, keep it in view across layouts.
         if (!sheets) setPanel(true);
       }}
@@ -176,28 +224,35 @@ export function App() {
     <button
       type="button"
       className="pg-button"
-      aria-label="切换只读模式"
+      aria-label={t("切换只读模式")}
       aria-pressed={readOnly}
-      title={readOnly ? "允许编辑" : "设为只读"}
+      title={readOnly ? t("允许编辑") : t("设为只读")}
       onClick={() => setReadOnly((prev) => !prev)}
     >
       {readOnly ? <Lock size={16} aria-hidden="true" /> : <Unlock size={16} aria-hidden="true" />}
-      <span className="pg-action-label">{readOnly ? "允许编辑" : "只读"}</span>
+      <span className="pg-action-label">{readOnly ? t("允许编辑") : t("只读")}</span>
     </button>
   );
   const themeButton = (
     <button
       type="button"
       className={compact ? "pg-button" : "pg-button icon-only"}
-      onClick={() => setTheme(theme === "light" ? "dark" : "light")}
-      aria-label={theme === "light" ? "切换到暗色主题" : "切换到亮色主题"}
+      onPointerDown={(event) => {
+        if (event.pointerType === "mouse" && event.button === 0) event.preventDefault();
+      }}
+      onClick={(event) =>
+        revealTheme(event.currentTarget, () =>
+          setTheme((previous) => (previous === "light" ? "dark" : "light")),
+        )
+      }
+      aria-label={theme === "light" ? t("切换到暗色主题") : t("切换到亮色主题")}
     >
       {theme === "light" ? (
         <Moon size={16} aria-hidden="true" />
       ) : (
         <Sun size={16} aria-hidden="true" />
       )}
-      {compact && (theme === "light" ? "深色主题" : "浅色主题")}
+      {compact && (theme === "light" ? t("深色主题") : t("浅色主题"))}
     </button>
   );
   const copyButton = (
@@ -205,32 +260,34 @@ export function App() {
       type="button"
       className="pg-button"
       onClick={copyMarkdown}
-      aria-label={layout === "dual" ? `复制${targetName}源码` : undefined}
+      aria-label={layout === "dual" ? t("复制{target}源码", { target: targetName }) : undefined}
+      title={copyLabel}
     >
       {copied === "success" ? (
         <Check size={14} aria-hidden="true" />
       ) : (
         <Copy size={14} aria-hidden="true" />
       )}
-      <span aria-live="polite">
-        {copied === "success" ? "已复制" : copied === "failed" ? "复制失败" : copyLabel}
+      <span className="pg-copy-label" aria-live="polite">
+        {copied === "success" ? t("已复制") : copied === "failed" ? t("复制失败") : copyLabel}
       </span>
     </button>
   );
   const resetButton = !notes &&
     !readOnly &&
-    activeDoc.id !== "blank" &&
-    markdown !== activeDoc.content && (
+    activeDoc.sample &&
+    activeDoc.sample.id !== "blank" &&
+    files.dirty(activeDoc) && (
       <button
         type="button"
         className="pg-button"
         onClick={() => {
-          setMarkdown(activeDoc.content);
+          setMarkdown(activeDoc.saved);
           setSheet(null);
         }}
       >
         <RotateCcw size={14} aria-hidden="true" />
-        {layout === "dual" ? "重置主稿示例" : "重置示例"}
+        {layout === "dual" ? t("重置主稿示例") : t("重置示例")}
       </button>
     );
   const sourceButton = (
@@ -239,9 +296,14 @@ export function App() {
       className="pg-button"
       onClick={(event) => (sheets ? openSheet("raw", event.currentTarget) : setShowRaw(!showRaw))}
       aria-expanded={sheets ? sheet === "raw" : showRaw}
-      aria-label={layout === "dual" ? `查看${sourceTitle}` : "查看原始 Markdown（SSOT）"}
+      aria-label={
+        layout === "dual"
+          ? t("查看{target}", { target: sourceTitle })
+          : t("查看原始 Markdown（SSOT）")
+      }
     >
-      <Code2 size={16} aria-hidden="true" /> 原始 Markdown
+      <Code2 size={16} aria-hidden="true" />{" "}
+      <span className="pg-source-label">{t("原始 Markdown")}</span>
       {!sheets &&
         (showRaw ? (
           <ChevronDown size={14} aria-hidden="true" />
@@ -257,16 +319,32 @@ export function App() {
       </pre>
     </section>
   );
-  const sheetName = sheet === "plugins" ? "插件库" : sheet === "raw" ? sourceTitle : "工作台选项";
+  const sheetName =
+    sheet === "plugins" ? t("插件库") : sheet === "raw" ? sourceTitle : t("工作台选项");
   const activeLayout = layouts.find((entry) => entry.id === layout)!;
   const workbench = (
-    <div className="playground" ref={shell}>
+    <div
+      className="playground"
+      ref={shell}
+      onDragOverCapture={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = "copy";
+      }}
+      onDropCapture={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        files.drop(event.dataTransfer);
+      }}
+    >
       <header className="pg-header">
         <a
           className="pg-brand"
           href="https://github.com/ryuujo1573/ThatsWrite"
-          aria-label="ThatsWrite 的 GitHub 仓库"
-          title="在 GitHub 上查看源码"
+          aria-label={t("ThatsWrite 的 GitHub 仓库")}
+          title={t("在 GitHub 上查看源码")}
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -275,36 +353,17 @@ export function App() {
           </span>
           <span>ThatsWrite</span>
         </a>
-        <div className="pg-samples">
-          <FileText size={16} aria-hidden="true" />
-          <select
-            aria-label="选择示例文档"
-            id="sample-doc-select"
-            value={activeDoc.id}
-            onChange={(event) => {
-              const next = SAMPLE_DOCS.find((doc) => doc.id === event.target.value);
-              if (next) {
-                setActiveDoc(next);
-                setSecondary(false);
-              }
-            }}
-          >
-            {SAMPLE_DOCS.map((doc) => (
-              <option value={doc.id} key={doc.id}>
-                {doc.title}
-              </option>
-            ))}
-          </select>
-          <ChevronDown size={14} aria-hidden="true" />
-        </div>
+        <FileControls files={files} onPrint={canPrint ? () => setPrinting(true) : undefined} />
 
         {compact ? (
           <label className="pg-layout-picker">
             <activeLayout.icon size={16} aria-hidden="true" />
-            <span>{layout === "edit" ? "编辑" : layout === "split" ? "对照" : "双栏"}</span>
+            <span>
+              {layout === "edit" ? t("编辑") : layout === "split" ? t("对照") : t("双栏")}
+            </span>
             <ChevronDown size={14} aria-hidden="true" />
             <select
-              aria-label="视图模式"
+              aria-label={t("视图模式")}
               value={layout}
               onChange={(event) => {
                 const next = layouts.find((item) => item.id === event.target.value);
@@ -313,36 +372,46 @@ export function App() {
             >
               {layouts.map(({ id, name }) => (
                 <option key={id} value={id}>
-                  {name}
+                  {t(name)}
                 </option>
               ))}
             </select>
           </label>
         ) : (
-          <div className="pg-layout" role="group" aria-label="视图模式">
+          <div className="pg-layout" role="group" aria-label={t("视图模式")}>
             {layouts.map(({ id, name, icon: Icon }) => (
               <button
                 key={id}
                 type="button"
                 className="pg-button"
-                aria-label={name}
-                title={name}
+                aria-label={t(name)}
+                title={t(name)}
                 aria-pressed={layout === id}
                 onClick={() => chooseLayout(id)}
               >
                 <Icon size={16} aria-hidden="true" />
-                <span>{name}</span>
+                <span>{t(name)}</span>
               </button>
             ))}
           </div>
         )}
         <div className="pg-actions">
+          {!compact && <LanguagePicker />}
+          {canPrint && (
+            <PrintButton
+              isOpen={printing}
+              onOpenChange={setPrinting}
+              markdown={targetText}
+              title={files.current.title}
+              plugins={notes ? localPlugins : primaryPlugins}
+            />
+          )}
           {!compact && lockButton}
           <button
             ref={panelButton}
             type="button"
             className="pg-button pg-plugins"
-            aria-label={`插件库，已启用 ${plugins.length} 个插件`}
+            aria-label={t("插件库，已启用 {n} 个插件", { n: plugins.length })}
             aria-expanded={panelOpen}
             aria-controls={panelOpen ? "plugin-library" : undefined}
             onClick={(event) =>
@@ -350,14 +419,14 @@ export function App() {
             }
           >
             <Puzzle size={16} aria-hidden="true" />
-            <span className="plugin-label">插件</span>
+            <span className="plugin-label">{t("插件")}</span>
             <span className="plugin-count">{plugins.length}</span>
           </button>
           {compact ? (
             <button
               type="button"
               className="pg-button icon-only"
-              aria-label="工作台选项"
+              aria-label={t("工作台选项")}
               aria-expanded={sheet === "options"}
               onClick={(event) => openSheet("options", event.currentTarget)}
             >
@@ -372,18 +441,19 @@ export function App() {
           )}
         </div>
       </header>
+      {!files.dialog && <FileNotice files={files} />}
       <main className="pg-main" data-layout={layout} data-library={panelOpen}>
         {!sheets && panelOpen && library}
         <div className="pg-workspace" ref={workspace}>
           {layout !== "edit" && (
-            <div className="pg-pane-picker" role="group" aria-label="当前窗格">
+            <div className="pg-pane-picker" role="group" aria-label={t("当前窗格")}>
               <button
                 type="button"
                 className="pg-button"
                 aria-pressed={!secondary}
                 onClick={() => setSecondary(false)}
               >
-                {layout === "split" ? "编辑器" : "主编辑器"}
+                {layout === "split" ? t("编辑器") : t("主编辑器")}
               </button>
               <button
                 type="button"
@@ -391,7 +461,7 @@ export function App() {
                 aria-pressed={secondary}
                 onClick={() => setSecondary(true)}
               >
-                {layout === "split" ? "只读预览" : "侧边速记"}
+                {layout === "split" ? t("只读预览") : t("侧边速记")}
               </button>
             </div>
           )}
@@ -403,12 +473,32 @@ export function App() {
             >
               <div className="pg-caption">
                 <span>
-                  {layout === "edit"
-                    ? activeDoc.subtitle
-                    : layout === "split"
-                      ? "编辑器"
-                      : "主编辑器"}
+                  {activeDoc.sample?.id === "mermaid" &&
+                  manager.problem === "download" &&
+                  manager.missing.includes("mermaid-block") &&
+                  !panelOpen ? (
+                    <span role="alert">{t("插件安装失败，请检查网络或可用空间后重试。")}</span>
+                  ) : !activeDoc.sample ? (
+                    `${activeDoc.title} · ${files.dirty(activeDoc) ? t("未保存") : activeDoc.file?.handle ? t("本地文件") : t("本地草稿")}`
+                  ) : layout === "edit" ? (
+                    t(activeDoc.sample.subtitle)
+                  ) : layout === "split" ? (
+                    t("编辑器")
+                  ) : (
+                    t("主编辑器")
+                  )}
                 </span>
+                {activeDoc.sample?.id === "mermaid" &&
+                  manager.missing.includes("mermaid-block") && (
+                    <button
+                      type="button"
+                      className="pg-button accent"
+                      disabled={!!manager.busy || manager.unavailable}
+                      onClick={() => void manager.install("mermaid-block")}
+                    >
+                      {t("安装 Mermaid")}
+                    </button>
+                  )}
                 {!compact && resetButton}
               </div>
               <ThatsWriteEditor
@@ -416,13 +506,15 @@ export function App() {
                 value={markdown}
                 onChange={setMarkdown}
                 readOnly={readOnly}
-                plugins={plugins}
+                plugins={primaryPlugins}
                 storageKey={SHARED_MODE_STORAGE_KEY}
                 showModeHint={!compact}
                 placeholder={
-                  activeDoc.id === "blank" ? "临时草稿，刷新或关闭前请复制源码保存。" : "开始写作…"
+                  activeDoc.sample?.id === "blank"
+                    ? t("开始写作，按 ⌘/Ctrl + S 保存到本机。")
+                    : t("开始写作…")
                 }
-                ariaLabel="ThatsWrite 主编辑器"
+                ariaLabel={t("ThatsWrite 主编辑器")}
               />
             </section>
             {layout === "split" && (
@@ -431,9 +523,18 @@ export function App() {
                 onFocusCapture={() => setSecondary(true)}
                 onPointerDownCapture={() => setSecondary(true)}
               >
-                <div className="pg-caption">只读预览</div>
-                <div className="pg-read-scroll" role="region" aria-label="滚动预览" tabIndex={0}>
-                  <ThatsWriteView value={markdown} plugins={plugins} ariaLabel="只读渲染视图" />
+                <div className="pg-caption">{t("只读预览")}</div>
+                <div
+                  className="pg-read-scroll"
+                  role="region"
+                  aria-label={t("滚动预览")}
+                  tabIndex={0}
+                >
+                  <ThatsWriteView
+                    value={markdown}
+                    plugins={primaryPlugins}
+                    ariaLabel={t("只读渲染视图")}
+                  />
                 </div>
               </section>
             )}
@@ -443,15 +544,20 @@ export function App() {
                 onFocusCapture={() => setSecondary(true)}
                 onPointerDownCapture={() => setSecondary(true)}
               >
-                <div className="pg-caption">侧边速记 · 编辑模式联动</div>
+                <div className="pg-caption">
+                  <span>
+                    {files.secondary.title} ·{" "}
+                    {files.dirty(files.secondary) ? t("未保存") : t("编辑模式联动")}
+                  </span>
+                </div>
                 <ThatsWriteEditor
-                  value={secondaryMarkdown}
-                  onChange={setSecondaryMarkdown}
+                  value={files.secondary.text}
+                  onChange={(text) => files.edit(files.secondary, text)}
                   readOnly={readOnly}
-                  plugins={plugins}
+                  plugins={localPlugins}
                   storageKey={SHARED_MODE_STORAGE_KEY}
                   showModeHint={!compact}
-                  ariaLabel="双实例联动窄容器编辑器"
+                  ariaLabel={t("双实例联动窄容器编辑器")}
                 />
               </section>
             )}
@@ -462,15 +568,28 @@ export function App() {
       {!sheets && showRaw && raw}
       <footer className="pg-status">
         <div className="pg-facts">
-          <span className="pg-mode">{readOnly ? "只读" : MODE_LABELS[currentMode]}</span>
+          <span className="pg-mode">{readOnly ? t("只读") : t(MODE_LABELS[currentMode])}</span>
           <span className="pg-kernel">
             {layout === "dual"
               ? targetName
               : plugins.length
-                ? `${plugins.length} 个插件`
-                : "纯 CommonMark + GFM"}
+                ? t("{n} 个插件", { n: plugins.length })
+                : t("纯 CommonMark + GFM")}
           </span>
-          <span>{lineCount} 行</span>
+          <span className="pg-line-count">{t("{n} 行", { n: lineCount })}</span>
+          {files.dirty(files.current) && (
+            <span
+              className="pg-backup"
+              data-state={files.backup}
+              title={t("草稿仅在本浏览器中备份，保存到文件请按 ⌘/Ctrl + S")}
+            >
+              {files.backup === "ready"
+                ? t("草稿已备份")
+                : files.backup === "pending"
+                  ? t("备份中…")
+                  : t("备份失败")}
+            </span>
+          )}
         </div>
         {copyButton}
         {sourceButton}
@@ -497,7 +616,7 @@ export function App() {
                     <button
                       className="pg-button icon-only"
                       type="button"
-                      aria-label="关闭"
+                      aria-label={t("关闭")}
                       onClick={() => setSheet(null)}
                     >
                       <X size={18} aria-hidden="true" />
@@ -508,11 +627,16 @@ export function App() {
                   ) : (
                     <div className="pg-options">
                       <p>
-                        {layout === "dual" ? `当前为${targetName}。两份草稿需分别复制。` : ""}
-                        草稿只留在当前页面，刷新或关闭前请复制源码。
+                        {layout === "dual"
+                          ? t("当前为{target}。两份草稿需分别保存。", { target: targetName })
+                          : ""}
+                        {files.backup === "failed"
+                          ? t("本机备份不可用，刷新或关闭前请复制源码或通过「文件」保存。")
+                          : t("草稿自动备份到此浏览器。写回磁盘请通过「文件」保存。")}
                       </p>
                       {lockButton}
                       {themeButton}
+                      <LanguagePicker expanded />
                       {copyButton}
                       {sourceButton}
                       {resetButton}
@@ -527,6 +651,12 @@ export function App() {
     </div>
   );
   return (
-    <SuspendEditorPopovers value={sheets && sheet !== null}>{workbench}</SuspendEditorPopovers>
+    <I18nProvider locale={locale}>
+      <SuspendEditorPopovers
+        value={printing || Boolean(files.dialog) || (sheets && sheet !== null)}
+      >
+        {workbench}
+      </SuspendEditorPopovers>
+    </I18nProvider>
   );
 }

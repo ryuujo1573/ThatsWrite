@@ -1,0 +1,164 @@
+@property --pg-reveal-radius {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@layer thatswrite.utilities {
+  /* Keep the opaque old snapshot under the whole feathered edge. The UA's
+     default plus-lighter crossfade would expose the canvas during a reveal. */
+  :root.pg-revealing::view-transition {
+    pointer-events: none;
+  }
+
+  :root.pg-revealing::view-transition-group(root),
+  :root.pg-revealing::view-transition-image-pair(root),
+  :root.pg-revealing::view-transition-old(root),
+  :root.pg-revealing::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    :root.pg-revealing::view-transition-new(root) {
+      --pg-feather: clamp(48px, 10vmin, 120px);
+      mask-image: radial-gradient(
+        circle at var(--pg-reveal-x) var(--pg-reveal-y),
+        currentColor calc(var(--pg-reveal-radius) - var(--pg-feather)),
+        transparent var(--pg-reveal-radius)
+      );
+      animation: pg-theme-reveal 480ms cubic-bezier(0.32, 0, 0.2, 1) both;
+    }
+
+    @keyframes pg-theme-reveal {
+      to {
+        --pg-reveal-radius: calc(var(--pg-reveal-end) + var(--pg-feather));
+      }
+    }
+  }
+
+  @media (display-mode: window-controls-overlay) {
+    :root {
+      --pg-bar-x: env(titlebar-area-x, 0px);
+      --pg-bar-y: env(titlebar-area-y, 0px);
+      --pg-bar-width: env(titlebar-area-width, 100vw);
+      --pg-bar-height: env(titlebar-area-height, 0px);
+      --pg-bar-bottom: calc(var(--pg-bar-y) + var(--pg-bar-height));
+    }
+
+    .playground {
+      padding-top: 0;
+    }
+
+    .pg-loading {
+      padding-top: calc(var(--pg-bar-bottom) + var(--tw-space-6));
+    }
+
+    .playground > .pg-header {
+      position: relative;
+      container: pg-titlebar / inline-size;
+      flex: none;
+      padding-top: calc(var(--pg-bar-bottom) + var(--tw-space-1));
+      padding-bottom: var(--tw-space-1);
+      background: linear-gradient(to bottom, var(--tw-surface-elevated), var(--tw-surface-toolbar));
+      -webkit-app-region: drag;
+      app-region: drag;
+      user-select: none;
+    }
+
+    .pg-header :is(a, button, input, select, label, [tabindex], [role="button"], [contenteditable]),
+    .pg-header :is(.pg-samples, .pg-layout, .pg-actions) {
+      -webkit-app-region: no-drag;
+      app-region: no-drag;
+    }
+
+    /* The OS reports physical x, never inline-start. Keep logical control
+       order inside that rectangle and reserve a drag gap beside the layouts. */
+    :root[data-pg-frame="inline"] .pg-header {
+      min-height: calc(var(--pg-bar-bottom) + var(--tw-space-2));
+      padding-top: calc(var(--pg-bar-y) + var(--tw-space-1));
+      padding-left: calc(var(--pg-bar-x) + var(--tw-space-3));
+      padding-right: calc(100vw - var(--pg-bar-x) - var(--pg-bar-width) + var(--tw-space-3));
+      gap: var(--tw-space-2);
+    }
+
+    :root[data-pg-frame="inline"] :is(.pg-layout, .pg-layout-picker) {
+      margin-inline-start: var(--tw-space-8);
+    }
+
+    :root[data-pg-frame="inline"] .pg-header .pg-button {
+      padding-inline: var(--tw-space-2);
+    }
+
+    /* Query the space remaining after the physical insets, including when
+       zoomed. Preserve room for a readable filename in longer locales. */
+    @container pg-titlebar (max-width: 1279px) {
+      .pg-header :is(.pg-action-label, .pg-layout span, .plugin-label) {
+        display: none;
+      }
+    }
+
+    @container pg-titlebar (max-width: 440px) {
+      .pg-header .pg-layout-picker span {
+        display: none;
+      }
+
+      .pg-header .pg-layout-picker > svg:first-child {
+        display: block;
+      }
+    }
+
+    /* If the free strip is narrow, use it for the existing brand link and
+       move the entire toolbar below the caption buttons without remounting. */
+    :root[data-pg-frame="stacked"] .pg-header .pg-brand {
+      display: flex;
+      position: absolute;
+      top: var(--pg-bar-y);
+      left: calc(var(--pg-bar-x) + var(--pg-bar-width) / 2);
+      transform: translateX(-50%);
+      height: var(--pg-bar-height);
+      font-size: var(--tw-font-size-sm);
+      color: var(--tw-text-secondary);
+    }
+
+    :root[data-pg-frame="stacked"] .pg-brand > span:last-child {
+      display: inline;
+    }
+
+    :root[data-pg-frame="stacked"] .brand-icon {
+      width: var(--tw-space-6);
+      height: var(--tw-space-6);
+    }
+
+    :root[data-pg-frame="stacked"] .brand-icon svg {
+      width: var(--tw-space-4);
+      height: var(--tw-space-4);
+    }
+
+    :root[data-pg-frame="compact"] .pg-header .pg-brand {
+      display: none;
+    }
+
+    .pg-overlay,
+    .tw-print-overlay {
+      grid-template-rows: minmax(0, 1fr);
+      padding-top: calc(var(--pg-bar-bottom) + var(--tw-space-2));
+    }
+
+    .tw-print-modal {
+      max-block-size: 100%;
+    }
+
+    .pg-overlay::before,
+    .tw-print-overlay::before {
+      content: "";
+      position: absolute;
+      top: var(--pg-bar-y);
+      left: var(--pg-bar-x);
+      width: var(--pg-bar-width);
+      height: var(--pg-bar-height);
+      -webkit-app-region: drag;
+      app-region: drag;
+    }
+  }
+}

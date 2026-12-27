@@ -12,6 +12,9 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    // CodeMirror yields after a 20 ms parse slice. Limit simultaneous jsdom
+    // startups so small fixtures are not preempted before their first render.
+    maxWorkers: 2,
     include: ["packages/*/src/**/*.test.{ts,tsx}", "apps/*/src/**/*.test.{ts,tsx}"],
   },
 });

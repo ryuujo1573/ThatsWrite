@@ -1,6 +1,8 @@
 import { isolateHistory } from "@codemirror/commands";
 import { syntaxTree } from "@codemirror/language";
 import { EditorView, WidgetType } from "@codemirror/view";
+import { bindWidgetLocale, unbindWidgetLocale } from "../editor-locale.js";
+import { t } from "../i18n.js";
 import { formatCommandAnnotation } from "../state/mode-compartment.js";
 import { isSafeUrl } from "../types.js";
 
@@ -38,15 +40,16 @@ export class TaskCheckboxWidget extends WidgetType {
     readonly markerFrom: number,
     readonly markerTo: number,
     readonly readOnly: boolean,
+    readonly text: string,
+    readonly lineNumber: number,
   ) {
     super();
   }
 
-  private taskName(view: EditorView): string {
-    const { doc } = view.state;
-    const line = doc.lineAt(this.markerTo);
-    const text = doc.sliceString(this.markerTo, line.to).trim();
-    return text ? `任务 ${text}` : `第 ${line.number} 行任务`;
+  private taskName(): string {
+    return this.text
+      ? t("任务 {text}", { text: this.text })
+      : t("第 {n} 行任务", { n: this.lineNumber });
   }
 
   private sync(checkbox: HTMLInputElement, view: EditorView) {
@@ -63,7 +66,9 @@ export class TaskCheckboxWidget extends WidgetType {
     if (this.markerFrom !== previous.markerFrom || this.markerTo !== previous.markerTo)
       return false;
     const checkbox = dom.querySelector<HTMLInputElement>(".tw-task-checkbox");
-    if (!checkbox || checkbox.getAttribute("aria-label") !== this.taskName(view)) return false;
+    if (!checkbox || this.text !== previous.text) return false;
+    const name = this.taskName();
+    if (checkbox.getAttribute("aria-label") !== name) checkbox.setAttribute("aria-label", name);
     this.sync(checkbox, view);
     return true;
   }
@@ -75,7 +80,7 @@ export class TaskCheckboxWidget extends WidgetType {
     const checkbox = label.ownerDocument.createElement("input");
     checkbox.type = "checkbox";
     checkbox.className = "tw-task-checkbox";
-    checkbox.setAttribute("aria-label", this.taskName(view));
+    checkbox.setAttribute("aria-label", this.taskName());
     this.sync(checkbox, view);
 
     // Label clicks, Space and assistive activation all produce one native change.
@@ -137,7 +142,11 @@ export class ImagePreviewWidget extends WidgetType {
     if (!isSafeUrl(this.src, { allowDataImage: true })) {
       const blocked = document.createElement("span");
       blocked.className = "tw-image-fallback";
-      blocked.textContent = `已阻止不安全的图片链接${this.alt ? `：${this.alt}` : ""}`;
+      bindWidgetLocale(figure, () => {
+        blocked.textContent = this.alt
+          ? t("已阻止不安全的图片链接：{alt}", { alt: this.alt })
+          : t("已阻止不安全的图片链接");
+      });
       figure.appendChild(blocked);
       return figure;
     }
@@ -149,12 +158,18 @@ export class ImagePreviewWidget extends WidgetType {
     img.loading = "lazy";
     img.decoding = "async";
 
+    const failure = () =>
+      this.alt ? t("图片加载失败：{alt}", { alt: this.alt }) : t("图片加载失败");
+    bindWidgetLocale(figure, () => {
+      const fallback = figure.querySelector(".tw-image-fallback");
+      if (fallback) fallback.textContent = failure();
+    });
     img.addEventListener("error", () => {
       figure.classList.add("tw-image-error");
       img.remove();
       const fallback = document.createElement("span");
       fallback.className = "tw-image-fallback";
-      fallback.textContent = this.alt ? `图片加载失败：${this.alt}` : "图片加载失败";
+      fallback.textContent = failure();
       figure.appendChild(fallback);
     });
 
@@ -166,5 +181,9 @@ export class ImagePreviewWidget extends WidgetType {
       figure.appendChild(caption);
     }
     return figure;
+  }
+
+  override destroy(dom: HTMLElement) {
+    unbindWidgetLocale(dom);
   }
 }
