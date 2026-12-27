@@ -1,0 +1,51 @@
+@layer thatswrite.editor {
+  .tw-peer-layer {
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .tw-peer-selection {
+    background-color: color-mix(in oklch, var(--tw-peer-color) 24%, transparent);
+  }
+
+  .tw-peer-caret {
+    border-inline-start: 2px solid var(--tw-peer-color);
+    z-index: 1;
+  }
+
+  .tw-peer-caret > bdi {
+    position: absolute;
+    bottom: 100%;
+    left: -2px;
+    max-inline-size: 12em;
+    padding-inline: var(--tw-space-1);
+    border-radius: var(--tw-radius-sm) var(--tw-radius-sm) var(--tw-radius-sm) 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--tw-text-strong);
+    background-color: color-mix(in oklch, var(--tw-peer-color) 28%, var(--tw-surface-elevated));
+    font: 600 var(--tw-font-size-xs) / var(--tw-space-4) var(--tw-font-sans);
+  }
+
+  .tw-peer-caret > .tw-peer-left {
+    right: 0;
+    left: auto;
+    border-radius: var(--tw-radius-sm) var(--tw-radius-sm) 0 var(--tw-radius-sm);
+  }
+
+  .tw-peer-caret > .tw-peer-below {
+    top: 100%;
+    bottom: auto;
+    border-radius: var(--tw-radius-sm);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .tw-peer-caret {
+      transition:
+        left 90ms ease-out,
+        top 90ms ease-out,
+        height 90ms ease-out;
+    }
+  }
+}
