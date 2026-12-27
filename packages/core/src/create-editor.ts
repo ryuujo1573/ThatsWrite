@@ -1,4 +1,4 @@
-import { defaultKeymap, history, historyKeymap, redo, undo } from "@codemirror/commands";
+import { defaultKeymap } from "@codemirror/commands";
 import { syntaxHighlighting, syntaxTree } from "@codemirror/language";
 import {
   Compartment,
@@ -16,7 +16,12 @@ import { createThreeModeDecorationPlugin } from "./plugins/decoration-engine.js"
 import { thatsWriteKeymap } from "./plugins/keymap-and-commands.js";
 import { getPluginMarkdownExtensions } from "./plugins/plugin-helpers.js";
 import { createPureEditExtension } from "./plugins/pure-edit.js";
-import { commandHistory, dispatchWithHistory } from "./state/command-history.js";
+import {
+  dispatchWithHistory,
+  historyExtensions,
+  historyInput,
+  runHistory,
+} from "./state/command-history.js";
 import { computeFormatState, isFormatStateEqual } from "./state/format-state.js";
 import {
   editorModeField,
@@ -58,7 +63,9 @@ function accessMode(readOnly: boolean): Extension {
     // Markdown's Enter and Backspace key bindings can dispatch even on a
     // non-editable DOM node. Retain navigation and host-supplied setValue.
     EditorState.transactionFilter.of((tr) =>
-      tr.docChanged && !tr.annotation(externalValueAnnotation) ? [] : tr,
+      tr.docChanged && !tr.annotation(externalValueAnnotation) && !tr.annotation(Transaction.remote)
+        ? []
+        : tr,
     ),
   ];
 }
@@ -69,6 +76,20 @@ const widgetHistory = ViewPlugin.define((view) => {
   const platform = view.dom.ownerDocument.defaultView?.navigator.platform ?? "";
   const apple = /Mac|iPad|iPhone|iPod/.test(platform);
 
+  function focusedControl(event: Event) {
+    const target = view.root.activeElement;
+    return (
+      target &&
+      target === event.target &&
+      target.closest(".cm-editor") === view.dom &&
+      target.matches(
+        ".cm-content .tw-task-checkbox-wrap > input.tw-task-checkbox[type=checkbox]:enabled, " +
+          ".cm-content .tw-table-edit:enabled, " +
+          ".cm-panels .tw-table-controls button:enabled",
+      )
+    );
+  }
+
   function keydown(event: KeyboardEvent) {
     const mod = apple ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
     if (
@@ -78,35 +99,29 @@ const widgetHistory = ViewPlugin.define((view) => {
       event.altKey ||
       event.isComposing ||
       event.keyCode === 229 ||
-      view.compositionStarted ||
-      view.composing ||
-      view.state.readOnly ||
-      !view.state.facet(EditorView.editable)
-    ) {
-      return;
-    }
-
-    const target = view.root.activeElement;
-    if (
-      !target ||
-      target !== event.target ||
-      target.closest(".cm-editor") !== view.dom ||
-      !target.matches(
-        ".cm-content .tw-task-checkbox-wrap > input.tw-task-checkbox[type=checkbox]:enabled, " +
-          ".cm-panels .tw-table-controls button:enabled",
-      )
+      !focusedControl(event)
     ) {
       return;
     }
 
     const key = event.key.toLowerCase();
     if (key !== "z" && !(key === "y" && !apple && !event.shiftKey)) return;
-    const command = key === "y" || event.shiftKey ? redo : undo;
-    if (command(view)) event.preventDefault();
+    if (runHistory(view, key === "y" || event.shiftKey ? "redo" : "undo")) event.preventDefault();
+  }
+
+  function beforeinput(event: InputEvent) {
+    const action = historyInput(event);
+    if (action && focusedControl(event) && runHistory(view, action)) event.preventDefault();
   }
 
   view.dom.addEventListener("keydown", keydown);
-  return { destroy: () => view.dom.removeEventListener("keydown", keydown) };
+  view.dom.addEventListener("beforeinput", beforeinput);
+  return {
+    destroy() {
+      view.dom.removeEventListener("keydown", keydown);
+      view.dom.removeEventListener("beforeinput", beforeinput);
+    },
+  };
 });
 
 /**
@@ -143,6 +158,7 @@ export function createThatsWriteEditor(options: ThatsWriteEditorOptions): ThatsW
 
   function pluginExtensions(): Extension {
     return [
+      historyExtensions(plugins),
       language,
       createThreeModeDecorationPlugin(plugins),
       createPureEditExtension(plugins),
@@ -194,10 +210,8 @@ export function createThatsWriteEditor(options: ThatsWriteEditorOptions): ThatsW
 
   function extensions(mode: EditorMode, readOnly: boolean): Extension {
     return [
-      history(),
-      commandHistory,
       widgetHistory,
-      keymap.of([...thatsWriteKeymap, ...defaultKeymap, ...historyKeymap]),
+      keymap.of([...thatsWriteKeymap, ...defaultKeymap]),
       EditorView.lineWrapping,
       EditorView.perLineTextDirection.of(true),
       EditorView.editorAttributes.compute([editorModeField], (state) => ({

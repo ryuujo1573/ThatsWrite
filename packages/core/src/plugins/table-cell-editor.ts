@@ -1,7 +1,8 @@
-import { isolateHistory, redo, undo } from "@codemirror/commands";
+import { isolateHistory } from "@codemirror/commands";
 import type { Annotation } from "@codemirror/state";
 import { EditorView, runScopeHandlers, ViewPlugin } from "@codemirror/view";
 import { subscribeLocale, t } from "../i18n.js";
+import { historyInput, runHistory } from "../state/command-history.js";
 import { formatCommandAnnotation, pointerSelectingField } from "../state/mode-compartment.js";
 import { activeTableField, inputSpan, syncInput } from "./table-preview.js";
 
@@ -181,7 +182,7 @@ export function tableCellEditor(navigate: Navigate) {
       const key = event.key.toLowerCase();
       if (!(event.metaKey || event.ctrlKey) || (key !== "z" && key !== "y")) return false;
       event.preventDefault();
-      (key === "y" || event.shiftKey ? redo : undo)(view);
+      runHistory(view, key === "y" || event.shiftKey ? "redo" : "undo");
       return true;
     }
 
@@ -247,6 +248,12 @@ export function tableCellEditor(navigate: Navigate) {
     });
     on("input", (event, input) => {
       const type = (event as InputEvent).inputType;
+      // A browser may apply a non-cancelable native history change after
+      // beforeinput. Never send that stale DOM snapshot back as a local edit.
+      if (type === "historyUndo" || type === "historyRedo") {
+        syncInput(view, input);
+        return;
+      }
       let reason = "input.type";
       if (input.dataset.composing === "start") reason = "input.type.compose.start";
       else if (input.hasAttribute("data-composing")) reason = "input.type.compose";
@@ -261,9 +268,10 @@ export function tableCellEditor(navigate: Navigate) {
     on("beforeinput", (event, input) => {
       if (event.isComposing || input.hasAttribute("data-composing")) return;
       select(view, input);
-      if (event.inputType === "historyUndo" || event.inputType === "historyRedo") {
+      const action = historyInput(event);
+      if (action) {
         event.preventDefault();
-        (event.inputType === "historyUndo" ? undo : redo)(view);
+        runHistory(view, action);
       } else if (event.inputType === "insertLineBreak" || event.inputType === "insertParagraph") {
         event.preventDefault();
         navigate(view, "Enter", false);
