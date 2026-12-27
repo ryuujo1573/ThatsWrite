@@ -59,7 +59,9 @@ export function withHeaders(res: Response, origin: string, path: string) {
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("X-Frame-Options", "DENY");
   if (origin.startsWith("https:")) headers.set("Strict-Transport-Security", "max-age=31536000");
-  if (!path.startsWith("/assets/") || !res.ok) headers.set("Cache-Control", "private, no-store");
+  // Keep edge HTML rewriting (including automatic analytics) out of private pages.
+  if (!path.startsWith("/assets/") || !res.ok)
+    headers.set("Cache-Control", "private, no-store, no-transform");
   return new Response(res.body, { status: res.status, headers });
 }
 function sameOrigin(req: Request, env: Env) {

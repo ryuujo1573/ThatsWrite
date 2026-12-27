@@ -84,6 +84,30 @@ function failed(response: Response) {
   expect(response.headers.getSetCookie()).toHaveLength(1);
 }
 
+describe("private responses at the CDN", () => {
+  it.each(["/", "/drive/", "/drive/index.html", "/api/session", "/auth/callback"])(
+    "rejects caching and automatic HTML rewriting on %s",
+    async (path) => {
+      const { request, env } = app();
+      env.ASSETS.fetch = async () =>
+        new Response("<main/>", {
+          headers: { "Content-Type": "text/html", "Cache-Control": "public, max-age=60" },
+        });
+      const result = await request(path);
+      const directives = result.headers.get("Cache-Control")?.split(/,\s*/).sort();
+      expect(directives).toEqual(["no-store", "no-transform", "private"]);
+      expect(result.headers.get("Content-Security-Policy")).not.toContain("cloudflareinsights");
+    },
+  );
+
+  it("keeps the origin caching policy on successful hashed assets", async () => {
+    const { request, env } = app();
+    const cache = "public, max-age=31536000, immutable";
+    env.ASSETS.fetch = async () => new Response("", { headers: { "Cache-Control": cache } });
+    expect((await request("/assets/entry-abc.js")).headers.get("Cache-Control")).toBe(cache);
+  });
+});
+
 describe("edge throttles", () => {
   it("stops excess logins before issuer discovery and never spends a flow on them", async () => {
     const { env, request, identities, begin, finish } = app();

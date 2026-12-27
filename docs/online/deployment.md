@@ -36,6 +36,8 @@ pnpm online:release --deploy
 
 首条命令仅验证。第二条需交互终端，会核对工作树、GitHub 主分支提交、成功的 CI、凭据名称、产物与生产配置，再部署已构建模块与站点。完成后比对线上会话响应中的 `X-ThatsWrite-Revision`、缓存策略及公开文件内容。若 DNS 或证书尚未就绪，先核对实际部署和域名状态，再决定是否重试，避免重复部署。
 
+入口 HTML 和接口使用 `private, no-store, no-transform`，并通过 CSP 限制脚本来源。身份服务反向代理也要发送相同的缓存指令。部分 CDN 会按浏览器类型[自动插入统计脚本](https://developers.cloudflare.com/web-analytics/get-started/)，命令行默认响应未必能反映浏览器收到的页面。发布校验对两份 HTML 使用浏览器请求头，复验时还要在浏览器检查登录及授权页。若存在注入，先关闭对应域的边缘改写，勿向 CSP 添加统计脚本域名。
+
 **上线验收**
 
 - 未登录时 `/api/session` 返回 `login: "oidc"`、空用户和空 Drive 配置，`/api/library` 拒绝匿名访问，无本地登录入口。检查登录、取消、切换账号与退出后旧连接失效，使用测试身份，不传递真实用户凭据。

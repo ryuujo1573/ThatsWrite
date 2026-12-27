@@ -72,7 +72,7 @@ export async function verifiedRelease(product, use) {
   }
 }
 
-export async function compareStaticFiles(site, assets, files) {
+export async function compareStaticFiles(site, assets, files, { browserHtml = false } = {}) {
   for (const file of files) {
     const url = site + "/" + file.replace(/(^|\/)index\.html$/, "$1");
     const expected = readFileSync(join(assets, file));
@@ -84,6 +84,17 @@ export async function compareStaticFiles(site, assets, files) {
           "--silent",
           "--show-error",
           "--compressed",
+          // A CDN may serve unmodified HTML to curl but inject a script for browsers.
+          ...(browserHtml && file.endsWith(".html")
+            ? [
+                "--user-agent",
+                "Mozilla/5.0 AppleWebKit/537.36 Chrome/143.0.0.0 Safari/537.36",
+                "--header",
+                "Accept: text/html",
+                "--header",
+                "Sec-Fetch-Dest: document",
+              ]
+            : []),
           "--retry",
           "2",
           "--max-time",
